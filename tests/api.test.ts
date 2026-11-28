@@ -1,0 +1,152 @@
+import { afterAll, beforeAll, expect, test } from "bun:test";
+import { mkdtempSync, rmSync, existsSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createApp, type App } from "../src/app.ts";
+
+let dir: string;
+let app: App;
+const at = "http://pasta.test";
+
+async function ask(path: string, init?: RequestInit): Promise<Response> {
+  return app.fetch(new Request(at + path, init));
+}
+async function items(archived = false, q = ""): Promise<any[]> {
+  const res = await ask(`/api/items${archived ? `?archived=1&q=${q}` : ""}`);
+  return ((await res.json()) as { items: any[] }).items;
+}
+const PNG = Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="), (c) => c.charCodeAt(0));
+
+beforeAll(async () => {
+  dir = mkdtempSync(join(tmpdir(), "pasta-test-"));
+  app = await createApp(dir);
+});
+afterAll(() => {
+  app.close();
+  rmSync(dir, { recursive: true, force: true });
+});
+
+test("the page and its files are served", async () => {
+  const page = await ask("/");
+  expect(page.status).toBe(200);
+  const html = await page.text();
+  expect(html).toContain("<title>Pasta</title>");
+  expect(html).not.toContain("__V__");
+  const js = await ask("/app.js");
+  expect(js.headers.get("content-type")).toContain("javascript");
+  expect((await js.text()).length).toBeGreaterThan(1000);
+  expect((await ask("/app.css")).status).toBe(200);
+  expect((await ask("/icon.svg")).status).toBe(200);
+});
+
+test("text goes on the scratchpad, comes back raw, and is archived and restored", async () => {
+  const made = await ask("/api/items", { method: "POST", headers: { "content-type": "text/plain" }, body: "héllo wörld" });
+  expect(made.status).toBe(201);
+  const id = ((await made.json()) as any).items[0].id as string;
+  expect((await items()).map((i) => i.id)).toContain(id);
+
+  const raw = await ask(`/api/items/${id}/raw`);
+  expect(raw.headers.get("content-type")).toBe("text/plain; charset=utf-8");
+  expect(await raw.text()).toBe("héllo wörld");
+  expect((await ask("/raw").then((r) => r.text()))).toBe("héllo wörld");
+
+  await ask(`/api/items/${id}/archive`, { method: "POST" });
+  expect((await items()).map((i) => i.id)).not.toContain(id);
+  expect((await items(true)).map((i) => i.id)).toContain(id);
+  expect((await items(true, "w%C3%B6rld")).map((i) => i.id)).toContain(id);
+  expect(await items(true, "nothing-like-this")).toEqual([]);
+
+  await ask(`/api/items/${id}/restore`, { method: "POST" });
+  expect((await items()).map((i) => i.id)).toContain(id);
+});
+
+test("an image is kept as a file, served as an image, and deleted with its file", async () => {
+  const made = await ask("/api/items?name=dot.png", { method: "POST", headers: { "content-type": "image/png" }, body: PNG });
+  const item = ((await made.json()) as any).items[0];
+  expect(item).toMatchObject({ stored: "file", mime: "image/png", name: "dot.png", size: PNG.length });
+  const raw = await ask(`/api/items/${item.id}/raw`);
+  expect(raw.headers.get("content-type")).toBe("image/png");
+  expect(raw.headers.get("content-disposition")).toStartWith("inline");
+  expect(new Uint8Array(await raw.arrayBuffer())).toEqual(PNG);
+  expect((await ask(`/api/items/${item.id}/raw?download`)).headers.get("content-disposition")).toStartWith("attachment");
+
+  expect(existsSync(app.store.blobPath(item.id))).toBe(true);
+  expect((await ask(`/api/items/${item.id}`, { method: "DELETE" })).status).toBe(200);
+  expect(existsSync(app.store.blobPath(item.id))).toBe(false);
+  expect((await ask(`/api/items/${item.id}/raw`)).status).toBe(404);
+});
+
+test("a pasted page is never served as a page", async () => {
+  const made = await ask("/api/items?name=x.html", { method: "POST", headers: { "content-type": "text/html" }, body: "<script>alert(1)</script>" });
+  const item = ((await made.json()) as any).items[0];
+  const raw = await ask(`/api/items/${item.id}/raw`);
+  expect(raw.headers.get("content-type")).toBe("text/plain; charset=utf-8");
+  expect(raw.headers.get("content-security-policy")).toContain("sandbox");
+  expect(raw.headers.get("x-content-type-options")).toBe("nosniff");
+});
+
+test("a form with a file and words makes one thing of each", async () => {
+  const form = new FormData();
+  form.append("file", new File([PNG], "a.png", { type: "image/png" }));
+  form.append("text", "from a shortcut");
+  const made = await ask("/api/items", { method: "POST", body: form });
+  const got = ((await made.json()) as any).items;
+  expect(got.map((i: any) => i.stored).sort()).toEqual(["file", "text"]);
+});
+
+test("the terminal routes: POST / and PUT /name", async () => {
+  const post = await ask("/", { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: "piped in" });
+  expect(post.status).toBe(201);
+  const where = (await post.text()).trim();
+  expect(where).toMatch(/^http:\/\/pasta\.test\/api\/items\/[a-z0-9]+\/raw$/);
+  expect(await (await ask(new URL(where).pathname)).text()).toBe("piped in");
+
+  const put = await ask("/notes.md", { method: "PUT", body: "# hi" });
+  expect(put.status).toBe(201);
+  expect((await items())[0]).toMatchObject({ name: "notes.md", text: "# hi" });
+});
+
+test("how a thing is shown can be set and cleared", async () => {
+  const id = (await items())[0].id as string;
+  const patch = (show: unknown) => ask(`/api/items/${id}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ show }) });
+  expect(((await (await patch("code")).json()) as any).item.show).toBe("code");
+  expect(((await (await patch(null)).json()) as any).item.show).toBeNull();
+  expect((await patch("<b>")).status).toBe(400);
+});
+
+test("archive all empties the scratchpad", async () => {
+  expect((await items()).length).toBeGreaterThan(0);
+  await ask("/api/archive-all", { method: "POST" });
+  expect(await items()).toEqual([]);
+  expect((await ask("/raw")).status).toBe(404);
+});
+
+test("another site cannot write, and Funnel is refused", async () => {
+  const cross = await ask("/api/items", { method: "POST", headers: { "content-type": "text/plain", "sec-fetch-site": "cross-site" }, body: "x" });
+  expect(cross.status).toBe(403);
+  const origin = await ask("/api/archive-all", { method: "POST", headers: { origin: "https://evil.example" } });
+  expect(origin.status).toBe(403);
+  const same = await ask("/api/archive-all", { method: "POST", headers: { origin: "http://pasta.test", host: "pasta.test" } });
+  expect(same.status).toBe(200);
+  expect((await ask("/", { headers: { "tailscale-funnel-request": "?1" } })).status).toBe(403);
+});
+
+test("with its full address known, any other name or plain HTTP is sent on to it", async () => {
+  const dir2 = mkdtempSync(join(tmpdir(), "pasta-test-"));
+  const named = await createApp(dir2, "https://pasta.example.ts.net");
+  const get = (host: string, extra: Record<string, string> = {}) =>
+    named.fetch(new Request(`http://${host}/api/items?archived=1`, { headers: { host, ...extra } }));
+  const short = await get("pasta");
+  expect(short.status).toBe(308);
+  expect(short.headers.get("location")).toBe("https://pasta.example.ts.net/api/items?archived=1");
+  expect((await get("pasta.example.ts.net", { "x-forwarded-proto": "http" })).status).toBe(308);
+  expect((await get("127.0.0.1:7278", { "x-forwarded-host": "pasta" })).status).toBe(308);
+  expect((await get("pasta.example.ts.net", { "x-forwarded-proto": "https" })).status).toBe(200);
+  expect((await get("127.0.0.1:7278")).status).toBe(200);
+  named.close();
+  rmSync(dir2, { recursive: true, force: true });
+});
+
+test("nothing sent is refused", async () => {
+  expect((await ask("/api/items", { method: "POST", body: "" })).status).toBe(400);
+});

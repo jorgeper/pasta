@@ -1,0 +1,828 @@
+// The page. Two views of the same list of things, newest first: the scratchpad and the
+// archive. Pasting anywhere adds a thing; every thing has Copy as its first button.
+import DOMPurify from "dompurify";
+import hljs from "highlight.js/lib/common";
+import { marked } from "marked";
+import { detect, URL_ANY, type Kind } from "../detect.ts";
+
+interface Item {
+  id: string;
+  created: number;
+  archived: number | null;
+  stored: "text" | "file";
+  mime: string;
+  name: string | null;
+  size: number;
+  text: string | null;
+  show: string | null;
+}
+
+type View = "pad" | "archive";
+
+const KINDS: Kind[] = ["text", "link", "markdown", "code"];
+const KIND_NAME: Record<Kind, string> = { text: "Text", link: "Link", markdown: "Markdown", code: "Code" };
+
+function $<T extends HTMLElement>(id: string): T {
+  return document.getElementById(id) as T;
+}
+
+const app = $("app");
+const list = $("list");
+const scroll = $("scroll");
+const empty = $("empty");
+const box = $<HTMLTextAreaElement>("box");
+const send = $<HTMLButtonElement>("send");
+const search = $<HTMLInputElement>("search");
+const picker = $<HTMLInputElement>("picker");
+const archiveAll = $<HTMLButtonElement>("archive-all");
+const toastEl = $("toast");
+const touch = matchMedia("(pointer: coarse)").matches;
+
+let view: View = "pad";
+let items: Item[] = [];
+/** Which things are shown raw; the rest are shown as a preview when there is one. */
+const rawIds = new Set<string>();
+const openIds = new Set<string>();
+/** The card drawn for each thing, and what it was drawn from. */
+const cards = new Map<string, { el: HTMLElement; sig: string }>();
+let loads = 0;
+
+// ---------- talking to the server
+
+async function call<T>(path: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(path, init);
+  if (!res.ok) {
+    const body = (await res.json().catch(() => null)) as { error?: string } | null;
+    throw new Error(body?.error ?? (res.status === 413 ? "that is too large" : `failed (${res.status})`));
+  }
+  return (await res.json()) as T;
+}
+
+async function load(): Promise<void> {
+  const mine = ++loads;
+  const wanted = view;
+  const q = view === "archive" ? `?archived=1&q=${encodeURIComponent(search.value.trim())}` : "";
+  try {
+    const got = await call<{ items: Item[] }>(`/api/items${q}`);
+    if (mine !== loads || wanted !== view) return;
+    items = got.items;
+    render();
+  } catch (err) {
+    toast(message(err), true);
+  }
+}
+
+function connect(): void {
+  const source = new EventSource("/api/events");
+  source.onopen = () => {
+    online(true);
+    void load();
+  };
+  source.addEventListener("change", () => void load());
+  source.onerror = () => online(false);
+}
+
+function online(on: boolean): void {
+  $("dot").classList.toggle("on", on);
+  $("dot").title = on ? "Connected" : "Reconnecting";
+  $("offline").hidden = on;
+}
+
+async function addText(text: string): Promise<void> {
+  if (!text.trim()) return;
+  await added(call<{ items: Item[] }>("/api/items", { method: "POST", headers: { "content-type": "text/plain; charset=utf-8" }, body: text }));
+}
+
+async function addFiles(files: Iterable<File | Blob>): Promise<void> {
+  for (const file of files) {
+    const name = file instanceof File && file.name ? `?name=${encodeURIComponent(file.name)}` : "";
+    await added(
+      call<{ items: Item[] }>(`/api/items${name}`, {
+        method: "POST",
+        headers: { "content-type": file.type || "application/octet-stream" },
+        body: file,
+      }),
+    );
+  }
+}
+
+/** What was just added is drawn at once, without waiting to be told of the change. */
+async function added(request: Promise<{ items: Item[] }>): Promise<void> {
+  try {
+    const made = (await request).items;
+    if (view !== "pad") return show("pad");
+    for (const item of made) if (!items.some((i) => i.id === item.id)) items.unshift(item);
+    render();
+    toTop();
+  } catch (err) {
+    toast(`Not added: ${message(err)}`, true);
+  }
+}
+
+function message(err: unknown): string {
+  return err instanceof Error ? err.message : String(err);
+}
+
+// ---------- pasting
+
+/** The paste button: reads the clipboard. Safari asks with its own small "Paste" bubble first. */
+async function pasteFromClipboard(): Promise<void> {
+  if (!navigator.clipboard?.read) {
+    box.focus();
+    toast(touch ? "Hold the box and choose Paste" : "Press ⌘V or Ctrl+V");
+    return;
+  }
+  try {
+    const entries = await navigator.clipboard.read();
+    let any = false;
+    for (const entry of entries) {
+      const image = entry.types.find((t) => t.startsWith("image/"));
+      if (image) {
+        await addFiles([await entry.getType(image)]);
+        any = true;
+      } else if (entry.types.includes("text/plain")) {
+        const text = await (await entry.getType("text/plain")).text();
+        if (text.trim()) {
+          await addText(text);
+          any = true;
+        }
+      }
+    }
+    if (!any) toast("Nothing on the clipboard to paste");
+  } catch (err) {
+    // The person dismissed the browser's own question, or the browser refused.
+    if (err instanceof DOMException && err.name === "NotAllowedError") return;
+    toast(`Could not read the clipboard: ${message(err)}`, true);
+  }
+}
+
+document.addEventListener("paste", (e) => {
+  const data = e.clipboardData;
+  if (!data) return;
+  const target = e.target as HTMLElement | null;
+  if (target === search) return;
+  const files = [...data.files];
+  // Words pasted into words already being typed join them, as in any text box.
+  if (target === box && box.value !== "" && files.length === 0) return;
+  e.preventDefault();
+  if (files.length > 0) void addFiles(files);
+  else void addText(data.getData("text/plain"));
+});
+
+let dragDepth = 0;
+function hasFiles(e: DragEvent): boolean {
+  return [...(e.dataTransfer?.types ?? [])].some((t) => t === "Files" || t === "text/plain");
+}
+window.addEventListener("dragenter", (e) => {
+  if (!hasFiles(e)) return;
+  e.preventDefault();
+  dragDepth++;
+  $("drop").hidden = false;
+});
+window.addEventListener("dragover", (e) => {
+  if (hasFiles(e)) e.preventDefault();
+});
+window.addEventListener("dragleave", () => {
+  dragDepth = Math.max(0, dragDepth - 1);
+  if (dragDepth === 0) $("drop").hidden = true;
+});
+window.addEventListener("drop", (e) => {
+  dragDepth = 0;
+  $("drop").hidden = true;
+  if (!e.dataTransfer) return;
+  e.preventDefault();
+  const files = [...e.dataTransfer.files];
+  if (files.length > 0) void addFiles(files);
+  else void addText(e.dataTransfer.getData("text/plain"));
+});
+
+// ---------- the paste box
+
+function boxChanged(): void {
+  box.style.height = "auto";
+  box.style.height = `${box.scrollHeight}px`;
+  const has = box.value.trim() !== "";
+  app.classList.toggle("has-text", has);
+  send.title = has ? "Add" : "Paste from the clipboard";
+  send.setAttribute("aria-label", send.title);
+}
+
+function sendBox(): void {
+  const text = box.value;
+  if (!text.trim()) return;
+  box.value = "";
+  boxChanged();
+  void addText(text);
+}
+
+box.addEventListener("input", boxChanged);
+box.addEventListener("keydown", (e) => {
+  if (e.key !== "Enter" || e.isComposing) return;
+  // On a phone Return is a new line; with a keyboard it adds, and Shift+Return is a new line.
+  if (touch ? e.metaKey || e.ctrlKey : !e.shiftKey) {
+    e.preventDefault();
+    sendBox();
+  }
+});
+send.addEventListener("click", () => {
+  if (box.value.trim()) sendBox();
+  else void pasteFromClipboard();
+});
+$("add").addEventListener("click", () => picker.click());
+picker.addEventListener("change", () => {
+  const files = [...(picker.files ?? [])];
+  picker.value = "";
+  void addFiles(files);
+});
+
+// ---------- copying
+
+function pngOf(item: Item): Promise<Blob> {
+  return (async () => {
+    const blob = await (await fetch(rawUrl(item))).blob();
+    if (blob.type === "image/png") return blob;
+    const bitmap = await createImageBitmap(blob);
+    const canvas = document.createElement("canvas");
+    canvas.width = bitmap.width;
+    canvas.height = bitmap.height;
+    canvas.getContext("2d")!.drawImage(bitmap, 0, 0);
+    return await new Promise<Blob>((resolve, reject) =>
+      canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("could not make a PNG"))), "image/png"),
+    );
+  })();
+}
+
+function copyTextOld(text: string): boolean {
+  const area = document.createElement("textarea");
+  area.value = text;
+  area.style.cssText = "position:fixed;top:0;left:0;opacity:0";
+  document.body.append(area);
+  area.select();
+  let ok = false;
+  try {
+    ok = document.execCommand("copy");
+  } catch {}
+  area.remove();
+  return ok;
+}
+
+/** Copies a thing: its text, its picture, or for any other file its address. Says what it copied. */
+async function copyItem(item: Item): Promise<string> {
+  if (item.stored === "text") {
+    const text = item.text ?? "";
+    if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(text);
+    else if (!copyTextOld(text)) throw new Error("this browser would not copy");
+    return "Copied";
+  }
+  if (item.mime.startsWith("image/") && item.mime !== "image/svg+xml" && typeof ClipboardItem !== "undefined" && navigator.clipboard?.write) {
+    // Safari wants the item made at once, in the press itself, with the picture to follow.
+    await navigator.clipboard.write([new ClipboardItem({ "image/png": pngOf(item) })]);
+    return "Copied";
+  }
+  const link = new URL(rawUrl(item), location.href).href;
+  if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(link);
+  else if (!copyTextOld(link)) throw new Error("this browser would not copy");
+  return "Link copied";
+}
+
+function copyWith(button: HTMLButtonElement, item: Item): void {
+  const words = button.textContent;
+  copyItem(item).then(
+    (said) => {
+      button.textContent = said;
+      button.classList.add("done");
+      setTimeout(() => {
+        button.textContent = words;
+        button.classList.remove("done");
+      }, 1200);
+    },
+    (err) => toast(`Not copied: ${message(err)}`, true),
+  );
+}
+
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") {
+    $("viewer").hidden = true;
+    return;
+  }
+  // ⌘C with nothing selected copies the newest thing on the scratchpad.
+  if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "c" && (view === "pad" || fullId)) {
+    if (String(getSelection() ?? "") !== "") return;
+    const active = document.activeElement;
+    if ((active === box || active === search) && (active as HTMLTextAreaElement).selectionStart !== (active as HTMLTextAreaElement).selectionEnd) return;
+    // With one thing open over the whole screen, that is the one meant.
+    const opened = fullId ? items.find((i) => i.id === fullId) : undefined;
+    const newest = opened ?? items[0];
+    if (!newest) return;
+    e.preventDefault();
+    const button = opened ? full.querySelector<HTMLButtonElement>(".copy") : cards.get(newest.id)?.el.querySelector<HTMLButtonElement>(".copy");
+    if (button) copyWith(button, newest);
+  }
+});
+
+// ---------- drawing
+
+function rawUrl(item: Item): string {
+  return `/api/items/${item.id}/raw`;
+}
+
+function kindOf(item: Item): { kind: Kind; lang?: string; hasLinks?: boolean; guessed: Kind } {
+  const found = detect(item.text ?? "");
+  const chosen = KINDS.find((k) => k === item.show);
+  if (!chosen || chosen === found.kind) return { ...found, guessed: found.kind };
+  URL_ANY.lastIndex = 0;
+  return { kind: chosen, hasLinks: chosen === "text" && URL_ANY.test(item.text ?? ""), guessed: found.kind };
+}
+
+function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls = "", text = ""): HTMLElementTagNameMap[K] {
+  const node = document.createElement(tag);
+  if (cls) node.className = cls;
+  if (text) node.textContent = text;
+  return node;
+}
+
+function size(n: number): string {
+  if (n < 1024) return `${n} B`;
+  if (n < 1024 * 1024) return `${(n / 1024).toFixed(n < 10240 ? 1 : 0)} KB`;
+  return `${(n / 1024 / 1024).toFixed(1)} MB`;
+}
+
+function ago(t: number): string {
+  const s = Math.max(0, (Date.now() - t) / 1000);
+  if (s < 45) return "now";
+  if (s < 3600) return `${Math.round(s / 60)}m ago`;
+  if (s < 86400) return `${Math.round(s / 3600)}h ago`;
+  const d = new Date(t);
+  const sameYear = d.getFullYear() === new Date().getFullYear();
+  return d.toLocaleDateString(undefined, { month: "short", day: "numeric", ...(sameYear ? {} : { year: "numeric" }) });
+}
+
+function link(href: string, text = href): HTMLAnchorElement {
+  const a = el("a", "", text);
+  a.href = href;
+  a.target = "_blank";
+  a.rel = "noopener noreferrer";
+  return a;
+}
+
+/** Plain text with its addresses made into links. */
+function linkified(text: string): HTMLElement {
+  const out = el("div", "plain");
+  let at = 0;
+  URL_ANY.lastIndex = 0;
+  for (const m of text.matchAll(URL_ANY)) {
+    out.append(text.slice(at, m.index), link(m[0]));
+    at = m.index + m[0].length;
+  }
+  out.append(text.slice(at));
+  return out;
+}
+
+function highlighted(text: string, lang?: string): { html: string; lang?: string } {
+  try {
+    if (lang && hljs.getLanguage(lang)) return { html: hljs.highlight(text, { language: lang }).value, lang };
+    // Guessing the language of a long text is slow, and a guess from its start is as good.
+    const guess = hljs.highlightAuto(text.slice(0, 20_000));
+    if (guess.language && text.length <= 20_000) return { html: guess.value, lang: guess.language };
+    if (guess.language) return { html: hljs.highlight(text, { language: guess.language }).value, lang: guess.language };
+  } catch {}
+  return { html: escapeHtml(text) };
+}
+
+function escapeHtml(text: string): string {
+  return text.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
+}
+
+marked.use({
+  gfm: true,
+  breaks: true,
+  renderer: {
+    code({ text, lang }) {
+      const name = (lang ?? "").trim().split(/\s+/)[0];
+      return `<pre><code>${highlighted(text, name || undefined).html}</code></pre>`;
+    },
+  },
+});
+DOMPurify.addHook("afterSanitizeAttributes", (node) => {
+  if (node instanceof HTMLAnchorElement) {
+    node.target = "_blank";
+    node.rel = "noopener noreferrer";
+  }
+});
+
+function preview(item: Item, kind: Kind, lang: string | undefined): { node: HTMLElement; lang?: string } {
+  const text = item.text ?? "";
+  if (kind === "link") {
+    const box = el("div", "links");
+    for (const line of text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean)) {
+      const row = el("div");
+      try {
+        const url = new URL(line);
+        row.append(link(url.href, url.host + (url.pathname === "/" ? "" : url.pathname)), el("small", "", line));
+      } catch {
+        row.append(line);
+      }
+      box.append(row);
+    }
+    return { node: box };
+  }
+  if (kind === "markdown") {
+    const box = el("div", "md");
+    box.innerHTML = DOMPurify.sanitize(marked.parse(text, { async: false }), { FORBID_TAGS: ["style", "form", "input", "button"] });
+    return { node: box };
+  }
+  if (kind === "code") {
+    const shown = lang === "json" ? pretty(text) : text;
+    const done = highlighted(shown, lang);
+    const pre = el("pre", "codebox");
+    const code = el("code", "hljs");
+    code.innerHTML = done.html;
+    pre.append(code);
+    return { node: pre, lang: done.lang };
+  }
+  return { node: linkified(text) };
+}
+
+function pretty(text: string): string {
+  try {
+    return JSON.stringify(JSON.parse(text), null, 2);
+  } catch {
+    return text;
+  }
+}
+
+function fileBody(item: Item): HTMLElement {
+  if (item.mime.startsWith("image/")) {
+    const img = el("img", "shot");
+    img.src = rawUrl(item);
+    img.alt = item.name ?? "Pasted image";
+    img.loading = "lazy";
+    img.addEventListener("click", () => {
+      $<HTMLImageElement>("viewer-img").src = img.src;
+      $("viewer").hidden = false;
+    });
+    return img;
+  }
+  const row = el("div", "filebox");
+  const face = el("div", "file-face");
+  face.innerHTML =
+    '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M13 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9zM13 3v6h6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  const name = el("div", "file-name", item.name ?? "File");
+  name.append(el("small", "", `${item.mime} · ${size(item.size)}`));
+  row.append(face, name);
+  return row;
+}
+
+function act(words: string, cls: string, run: (button: HTMLButtonElement) => void): HTMLButtonElement {
+  const button = el("button", `pillbtn ${cls}`.trim(), words);
+  button.type = "button";
+  button.addEventListener("click", () => run(button));
+  return button;
+}
+
+async function change(path: string, method: string): Promise<void> {
+  try {
+    await call(path, { method });
+  } catch (err) {
+    toast(message(err), true);
+  }
+  await load();
+}
+
+function drop(id: string): void {
+  items = items.filter((i) => i.id !== id);
+  render();
+}
+
+/** How long ago, and a few facts. The time is in its own element, so it can be kept true without redrawing. */
+function when(item: Item, facts: string): HTMLElement {
+  const out = el("span", "when");
+  out.append(el("span", "ago", ago(item.archived ?? item.created)), ` · ${facts}`);
+  out.title = new Date(item.created).toLocaleString();
+  return out;
+}
+
+const GROW =
+  '<svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path d="M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+
+type Found = ReturnType<typeof kindOf>;
+
+function canPreview(found: Found): boolean {
+  return found.kind !== "text" || found.hasLinks === true;
+}
+
+/** A text thing drawn: as plain words, raw, or its preview. */
+function textBody(item: Item, found: Found, raw: boolean): { node: HTMLElement; lang?: string } {
+  // Plain words have nothing to preview: they are shown as words, not as code.
+  if (!canPreview(found)) return { node: el("div", "plain", item.text ?? "") };
+  if (raw) return { node: el("pre", "raw", item.text ?? "") };
+  return preview(item, found.kind, found.lang);
+}
+
+/** Preview or Raw, for one thing; the card and the full screen share the choice. */
+function rawSwitch(item: Item, raw: boolean): HTMLElement {
+  const seg = el("div", "seg small");
+  for (const [words, wantsRaw] of [["Preview", false], ["Raw", true]] as const) {
+    const b = el("button", `seg-btn${raw === wantsRaw ? " on" : ""}`, words);
+    b.type = "button";
+    b.addEventListener("click", () => {
+      if (wantsRaw) rawIds.add(item.id);
+      else rawIds.delete(item.id);
+      render();
+    });
+    seg.append(b);
+  }
+  return seg;
+}
+
+// ---------- one thing over the whole screen
+
+const full = $<HTMLDialogElement>("full");
+let fullId: string | null = null;
+
+function openFull(id: string): void {
+  fullId = id;
+  drawFull();
+  if (!full.open) full.showModal();
+  full.querySelector<HTMLElement>(".full-body")?.focus();
+}
+
+/** Draws the open thing again, keeping the place it was scrolled to; closes if the thing is gone. */
+function drawFull(): void {
+  if (!fullId) return;
+  const item = items.find((i) => i.id === fullId);
+  if (!item || item.stored !== "text") {
+    full.close();
+    return;
+  }
+  const old = full.querySelector<HTMLElement>(".full-body");
+  const sig = `${item.show}|${rawIds.has(item.id)}`;
+  if (old && full.dataset.sig === sig && full.dataset.id === item.id) return;
+  // Preview and Raw of one thing: stay where it was scrolled to.
+  const keep = old && full.dataset.id === item.id ? [old.scrollTop, old.scrollLeft] : [0, 0];
+  full.dataset.id = item.id;
+  full.dataset.sig = sig;
+
+  const found = kindOf(item);
+  const raw = canPreview(found) && rawIds.has(item.id);
+  const drawn = textBody(item, found, raw);
+  const bar = el("header", "full-bar");
+  bar.append(
+    el("span", "kind", KIND_NAME[found.kind]),
+    when(item, `${size(item.size)}${item.name ? ` · ${item.name}` : ""}${drawn.lang ? ` · ${drawn.lang}` : ""}`),
+  );
+  if (canPreview(found)) bar.append(rawSwitch(item, raw));
+  bar.append(
+    act("Copy", "primary copy", (b) => copyWith(b, item)),
+    act("Done", "", () => full.close()),
+  );
+  const body = el("div", "full-body");
+  body.tabIndex = 0;
+  body.append(drawn.node);
+  full.replaceChildren(bar, body);
+  body.scrollTop = keep[0]!;
+  body.scrollLeft = keep[1]!;
+}
+
+full.addEventListener("close", () => {
+  fullId = null;
+  delete full.dataset.id;
+  full.replaceChildren();
+});
+
+const BIN =
+  '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 7h16M10 3.500h4M6.500 7l.8 11.200a2 2 0 0 0 2 1.800h5.400a2 2 0 0 0 2-1.800L17.500 7M10 11v5M14 11v5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+
+function card(item: Item): HTMLElement {
+  const root = el("article", "card");
+  const head = el("header", "card-head");
+  const body = el("div", "card-body");
+  const acts = el("footer", "card-acts");
+  const isText = item.stored === "text";
+  let extra = "";
+
+  if (isText) {
+    const found = kindOf(item);
+    const select = el("select", "kind");
+    select.title = "Show as";
+    select.setAttribute("aria-label", "Show as");
+    for (const k of KINDS) {
+      const option = el("option", "", KIND_NAME[k]);
+      option.value = k;
+      option.selected = k === found.kind;
+      select.append(option);
+    }
+    select.addEventListener("change", () => {
+      const show = select.value === found.guessed ? null : select.value;
+      rawIds.delete(item.id);
+      item.show = show;
+      render();
+      void call(`/api/items/${item.id}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ show }) }).catch(
+        (err) => toast(message(err), true),
+      );
+    });
+    head.append(select);
+
+    const raw = canPreview(found) && rawIds.has(item.id);
+    const drawn = textBody(item, found, raw);
+    body.append(drawn.node);
+    if (drawn.lang) extra = ` · ${drawn.lang}`;
+    head.append(when(item, `${size(item.size)}${item.name ? ` · ${item.name}` : ""}${extra}`));
+    if (canPreview(found)) head.append(rawSwitch(item, raw));
+    const grow = el("button", "grow");
+    grow.type = "button";
+    grow.title = "Full screen";
+    grow.setAttribute("aria-label", "Full screen");
+    grow.innerHTML = GROW;
+    grow.addEventListener("click", () => openFull(item.id));
+    head.append(grow);
+  } else {
+    const image = item.mime.startsWith("image/");
+    head.append(el("span", "kind", image ? "Image" : "File"));
+    head.append(when(item, `${size(item.size)}${image && item.name ? ` · ${item.name}` : ""}`));
+    body.append(fileBody(item));
+  }
+
+  const isImage = !isText && item.mime.startsWith("image/");
+  const copy = act(isText || isImage ? "Copy" : "Copy link", "primary copy", (b) => copyWith(b, item));
+  const download = el("a", "pillbtn", "Download");
+  download.href = `${rawUrl(item)}?download`;
+  download.download = "";
+  acts.append(copy, download);
+  if (item.archived === null) {
+    acts.append(
+      act("Archive", "", () => {
+        drop(item.id);
+        void change(`/api/items/${item.id}/archive`, "POST");
+      }),
+    );
+  } else {
+    acts.append(
+      act("Restore", "", () => {
+        drop(item.id);
+        void change(`/api/items/${item.id}/restore`, "POST");
+      }),
+    );
+  }
+  acts.append(el("span", "spacer"));
+  // Deleting is for good, so it takes two presses.
+  let armed = 0;
+  const bin = act("", "quiet bin", (b) => {
+    if (!armed) {
+      b.textContent = "Delete for good?";
+      b.className = "pillbtn danger";
+      armed = window.setTimeout(() => {
+        armed = 0;
+        b.innerHTML = BIN;
+        b.className = "pillbtn quiet bin";
+      }, 3000);
+      return;
+    }
+    clearTimeout(armed);
+    drop(item.id);
+    void change(`/api/items/${item.id}`, "DELETE");
+  });
+  bin.innerHTML = BIN;
+  bin.title = "Delete";
+  bin.setAttribute("aria-label", "Delete");
+  acts.append(bin);
+
+  root.append(head, body, acts);
+  root.dataset.id = item.id;
+  return root;
+}
+
+/** A long thing is cut short, with a button to see all of it. */
+function clamp(root: HTMLElement, id: string): void {
+  const body = root.querySelector<HTMLElement>(".card-body");
+  if (!body || root.querySelector(".more") || body.querySelector(".shot")) return;
+  if (openIds.has(id) || body.scrollHeight <= Math.min(innerHeight * 0.64, 620) + 60) return;
+  body.classList.add("clamped");
+  const more = act("Show all", "quiet more", () => {
+    openIds.add(id);
+    body.classList.remove("clamped");
+    more.remove();
+  });
+  body.after(more);
+}
+
+function render(): void {
+  const shown = new Set<string>();
+  let before: Element | null = null;
+  for (const item of items) {
+    shown.add(item.id);
+    const sig = `${item.show}|${item.archived}|${rawIds.has(item.id)}`;
+    let have = cards.get(item.id);
+    if (!have || have.sig !== sig) {
+      const made = card(item);
+      if (have) {
+        made.style.animation = "none";
+        have.el.replaceWith(made);
+      }
+      have = { el: made, sig };
+      cards.set(item.id, have);
+    }
+    const next: Element | null = before ? before.nextElementSibling : list.firstElementChild;
+    if (next !== have.el) list.insertBefore(have.el, next);
+    before = have.el;
+    clamp(have.el, item.id);
+  }
+  for (const [id, have] of cards) {
+    if (shown.has(id)) continue;
+    have.el.remove();
+    cards.delete(id);
+  }
+  archiveAll.hidden = !(view === "pad" && items.length > 0);
+  empty.hidden = items.length > 0;
+  if (items.length === 0) {
+    empty.innerHTML =
+      view === "pad"
+        ? touch
+          ? "<b>Nothing here</b>Tap the blue button to paste what is on your clipboard, or + to add a photo or file."
+          : "<b>Nothing here</b>Press <kbd>⌘V</kbd> anywhere to paste text, an image or a file, or drop one on the page."
+        : search.value.trim()
+          ? "<b>No matches</b>Nothing in the archive has those words."
+          : "<b>The archive is empty</b>What you archive from the scratchpad is kept here.";
+  }
+  drawFull();
+}
+
+function toTop(): void {
+  requestAnimationFrame(() => {
+    scroll.scrollTop = 0;
+  });
+}
+
+let toastTimer = 0;
+function toast(words: string, bad = false): void {
+  toastEl.textContent = words;
+  toastEl.classList.toggle("bad", bad);
+  toastEl.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = window.setTimeout(() => (toastEl.hidden = true), bad ? 4000 : 2000);
+}
+
+// ---------- the two views
+
+function show(next: View): void {
+  view = next;
+  items = [];
+  for (const have of cards.values()) have.el.remove();
+  cards.clear();
+  app.classList.toggle("pad", view === "pad");
+  for (const [id, on] of [["tab-pad", view === "pad"], ["tab-archive", view === "archive"]] as const) {
+    $(id).classList.toggle("on", on);
+    $(id).setAttribute("aria-selected", String(on));
+  }
+  $("pad-inputs").hidden = view !== "pad";
+  $("archive-inputs").hidden = view !== "archive";
+  archiveAll.hidden = true;
+  empty.hidden = true;
+  void load().then(() => {
+    scroll.scrollTop = 0;
+  });
+  if (view === "pad" && !touch) box.focus();
+}
+
+$("tab-pad").addEventListener("click", () => show("pad"));
+$("tab-archive").addEventListener("click", () => show("archive"));
+archiveAll.addEventListener("click", () => {
+  items = [];
+  render();
+  void change("/api/archive-all", "POST");
+});
+let searchTimer = 0;
+search.addEventListener("input", () => {
+  clearTimeout(searchTimer);
+  searchTimer = window.setTimeout(() => void load(), 150);
+});
+$("viewer").addEventListener("click", () => ($("viewer").hidden = true));
+
+// A phone stops the page while it is in the background: look again when it comes back.
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible") void load();
+});
+setInterval(() => {
+  // Keeps "5m ago" true.
+  for (const item of items) {
+    const ago_ = cards.get(item.id)?.el.querySelector(".ago");
+    if (ago_) ago_.textContent = ago(item.archived ?? item.created);
+  }
+}, 30_000);
+
+// The keyboard on a phone covers the bottom of the page: keep the paste box above it.
+const vv = window.visualViewport;
+if (vv) {
+  const fit = (): void => {
+    const up = window.innerHeight - vv.height > 120;
+    app.classList.toggle("kb", up);
+    app.style.height = up ? `${vv.height}px` : "";
+    app.style.bottom = up ? "auto" : "";
+    if (up) window.scrollTo(0, 0);
+  };
+  vv.addEventListener("resize", fit);
+  vv.addEventListener("scroll", fit);
+}
+
+show("pad");
+connect();

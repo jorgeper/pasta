@@ -1,0 +1,21 @@
+# secrets
+.env*
+!.env.example
+*.pem
+*.key
+id_*
+*.p12
+*.pfx
+*.tfvars
+credentials*
+secrets*
+*.kdbx
+
+# local state: everything pasted lives here
+data/
+*.db
+*.db-wal
+*.db-shm
+node_modules/
+dist/
+.DS_Store

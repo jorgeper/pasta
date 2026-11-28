@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="color-scheme" content="dark light">
+<meta name="theme-color" content="#1c1c1e" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="Pasta">
+<meta name="format-detection" content="telephone=no">
+<title>Pasta</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/icon.svg">
+<link rel="stylesheet" href="/app.css?v=__V__">
+<script src="/app.js?v=__V__" defer></script>
+</head>
+<body>
+<div class="app" id="app">
+  <header class="bar">
+    <div class="bar-in">
+      <span class="who"><span class="dot" id="dot" title="Connecting"></span><span class="name">Pasta</span></span>
+      <div class="seg" role="tablist" aria-label="View">
+        <button class="seg-btn on" id="tab-pad" type="button" role="tab" aria-selected="true">Scratchpad</button>
+        <button class="seg-btn" id="tab-archive" type="button" role="tab" aria-selected="false">Archive</button>
+      </div>
+      <button class="pillbtn bar-act" id="archive-all" type="button" hidden>Archive all</button>
+    </div>
+  </header>
+  <div class="offline" id="offline" role="status" hidden>Reconnecting…</div>
+  <div class="composer" id="composer">
+    <div class="inputs" id="pad-inputs">
+      <button class="add" id="add" type="button" title="Add a file or photo" aria-label="Add a file or photo">
+        <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
+      </button>
+      <input class="picker" id="picker" type="file" multiple>
+      <div class="pill">
+        <textarea id="box" rows="1" placeholder="Paste or type…" aria-label="Paste or type" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea>
+        <button class="send" id="send" type="button" title="Paste from the clipboard" aria-label="Paste from the clipboard">
+          <svg class="i-paste" viewBox="0 0 24 24" width="19" height="19" aria-hidden="true"><path d="M9 4.5h6M9.5 3h5a1 1 0 0 1 1 1v1.5h-7V4a1 1 0 0 1 1-1zM8.5 4.5H7a2 2 0 0 0-2 2V19a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V6.500a2 2 0 0 0-2-2h-1.500" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <svg class="i-send" viewBox="0 0 24 24" width="19" height="19" aria-hidden="true"><path d="M12 19V6M6 11.500l6-6 6 6" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+      </div>
+    </div>
+    <div class="inputs" id="archive-inputs" hidden>
+      <div class="pill">
+        <input id="search" type="search" placeholder="Search the archive" aria-label="Search the archive" autocomplete="off" autocapitalize="off" spellcheck="false">
+      </div>
+    </div>
+  </div>
+  <main class="scroll" id="scroll">
+    <div class="list" id="list"></div>
+    <div class="empty" id="empty" hidden></div>
+  </main>
+</div>
+<dialog class="full" id="full" aria-label="Full screen"></dialog>
+<div class="drop" id="drop" hidden><div class="drop-in">Drop to paste</div></div>
+<div class="viewer" id="viewer" hidden><img class="viewer-img" id="viewer-img" alt=""></div>
+<div class="toast" id="toast" role="status" hidden></div>
+</body>
+</html>

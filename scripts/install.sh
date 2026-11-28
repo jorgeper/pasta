@@ -1,0 +1,87 @@
+#!/usr/bin/env bash
+# Sets pasta up on a Linux machine as two systemd user services:
+#   pasta            the app, on localhost
+#   pasta-tailscale  a second Tailscale node, named "pasta", that only this user runs. It is what gives the
+#                    app its own address (https://pasta.<tailnet>.ts.net) apart from the machine's.
+# Run it from the checkout, as the user that will own it. It asks for nothing and needs no root, except the
+# one `loginctl` line it prints at the end. Safe to run again after `git pull`.
+set -euo pipefail
+
+here="$(cd "$(dirname "$0")/.." && pwd)"
+bun="$(command -v bun || echo "$HOME/.bun/bin/bun")"
+tailscaled="$(command -v tailscaled || echo /usr/sbin/tailscaled)"
+port="${PASTA_PORT:-7278}"
+units="$HOME/.config/systemd/user"
+state="$HOME/.local/share/pasta-tailscale"
+sock="\$XDG_RUNTIME_DIR/pasta-tailscale.sock"
+
+[ -x "$bun" ] || { echo "bun was not found: install it from https://bun.sh first" >&2; exit 1; }
+[ -x "$tailscaled" ] || { echo "tailscaled was not found: install Tailscale first" >&2; exit 1; }
+
+(cd "$here" && "$bun" install --frozen-lockfile --production)
+mkdir -p "$units" "$state" "$HOME/.local/share/pasta"
+
+# The full address, once the node is logged in: with it the app sends `http://pasta/` on to the HTTPS page.
+url=""
+real_sock="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/pasta-tailscale.sock"
+if [ -S "$real_sock" ]; then
+  name="$(tailscale --socket="$real_sock" status --json 2>/dev/null \
+    | "$bun" -e 'try { console.log(JSON.parse(await Bun.stdin.text()).CertDomains?.[0] ?? "") } catch {}' 2>/dev/null || true)"
+  [ -n "$name" ] && url="https://$name"
+fi
+
+cat > "$units/pasta.service" <<EOF
+[Unit]
+Description=pasta
+After=network-online.target
+
+[Service]
+WorkingDirectory=$here
+ExecStart=$bun $here/src/main.ts
+Environment=PASTA_PORT=$port
+Environment=PASTA_URL=$url
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=default.target
+EOF
+
+cat > "$units/pasta-tailscale.service" <<EOF
+[Unit]
+Description=Tailscale node for pasta
+After=network-online.target
+
+[Service]
+ExecStart=$tailscaled --tun=userspace-networking --statedir=$state --socket=%t/pasta-tailscale.sock --port=0
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=default.target
+EOF
+
+systemctl --user daemon-reload
+systemctl --user enable pasta pasta-tailscale
+systemctl --user restart pasta pasta-tailscale
+
+cat <<EOF
+
+pasta is running on http://127.0.0.1:$port
+${url:+and served at $url}
+
+If this is the first time, these put it on your tailnet:
+
+  tailscale --socket=$sock up --hostname=pasta
+      (prints a link: open it and approve the new device)
+  tailscale --socket=$sock serve --bg $port
+      (prints the address, https://pasta.<your-tailnet>.ts.net)
+  tailscale --socket=$sock serve --bg --http=80 $port
+      (so that typing pasta/ in a browser works too)
+  scripts/install.sh
+      (once more, so the app learns its address and can send pasta/ on to it)
+
+And once, as root, so it keeps running while you are logged out:
+
+  sudo loginctl enable-linger $USER
+EOF

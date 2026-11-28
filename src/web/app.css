@@ -1,0 +1,893 @@
+/* Pasta: one dark column, in the daemon chat page's colours, type and shapes. A light scheme follows the system's. */
+:root {
+  --bg: #1c1c1e;
+  --text: #f2f2f7;
+  --muted: #8e8e93;
+  --agent: #2c2c2e;
+  --user: #6a8cba;
+  --user-text: #ffffff;
+  --link: #a9c4f5;
+  --badge: rgba(169, 196, 245, 0.16);
+  --bar: rgba(28, 28, 30, 0.88);
+  --hair: rgba(255, 255, 255, 0.1);
+  --code: rgba(255, 255, 255, 0.1);
+  --pre: rgba(0, 0, 0, 0.28);
+  --quote: rgba(255, 255, 255, 0.32);
+  --note: #242426;
+  --send-off: #3a3a3c;
+  --send-on: #4f86e8;
+  --on: #30d158;
+  --waits: #ff9f0a;
+  --error: #ff6961;
+  --button: #3a3a3c;
+  --shadow: 0 2px 10px rgba(0, 0, 0, 0.45);
+  --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --col: 760px;
+  /* Code colours. */
+  --c-key: #ff7ab2;
+  --c-str: #ff8170;
+  --c-num: #d9c97c;
+  --c-name: #6bdfff;
+  --c-type: #dabaff;
+  --c-add: #30d158;
+  color-scheme: dark;
+}
+
+@media (prefers-color-scheme: light) {
+  :root {
+    --bg: #ffffff;
+    --text: #111113;
+    --muted: #8a8a8e;
+    --agent: #e9e9eb;
+    --link: #2f5fb3;
+    --badge: rgba(47, 95, 179, 0.13);
+    --bar: rgba(255, 255, 255, 0.9);
+    --hair: rgba(0, 0, 0, 0.1);
+    --code: rgba(0, 0, 0, 0.07);
+    --pre: rgba(0, 0, 0, 0.06);
+    --quote: rgba(0, 0, 0, 0.25);
+    --note: #f2f2f5;
+    --send-off: #d1d1d6;
+    --send-on: #3d74d6;
+    --waits: #e07800;
+    --error: #d70015;
+    --button: #d9d9de;
+    --shadow: 0 2px 10px rgba(0, 0, 0, 0.15);
+    --c-key: #ad3da4;
+    --c-str: #c4301c;
+    --c-num: #272ad8;
+    --c-name: #2f6f78;
+    --c-type: #703daa;
+    --c-add: #1f8a3b;
+    color-scheme: light;
+  }
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
+  background: var(--bg);
+  color: var(--text);
+  font: 17px/1.4 var(--font);
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+button {
+  font: inherit;
+}
+
+.app {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+/* The top bar: the name and the connection dot, the two views, and what can be done to the whole view. */
+.bar {
+  flex: none;
+  padding: calc(env(safe-area-inset-top) + 6px) max(12px, env(safe-area-inset-right)) 8px max(12px, env(safe-area-inset-left));
+  background: var(--bar);
+  border-bottom: 0.5px solid var(--hair);
+  -webkit-backdrop-filter: saturate(180%) blur(20px);
+  backdrop-filter: saturate(180%) blur(20px);
+  z-index: 2;
+}
+
+.bar-in {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 8px;
+  max-width: var(--col);
+  min-height: 34px;
+  margin: 0 auto;
+}
+
+.who {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  padding-left: 4px;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--muted);
+  transition: background-color 0.2s;
+}
+
+.dot.on {
+  background: var(--on);
+}
+
+.bar-act {
+  justify-self: end;
+  white-space: nowrap;
+}
+
+/* Two or three choices side by side, one of them on. */
+.seg {
+  display: flex;
+  padding: 2px;
+  border-radius: 17px;
+  background: var(--agent);
+}
+
+.seg-btn {
+  margin: 0;
+  padding: 5px 13px;
+  border: 0;
+  border-radius: 15px;
+  background: none;
+  color: var(--muted);
+  font: 500 14px/1.2 var(--font);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.seg-btn.on {
+  background: var(--button);
+  color: var(--text);
+}
+
+.seg.small .seg-btn {
+  padding: 4px 10px;
+  font-size: 13px;
+}
+
+.pillbtn {
+  margin: 0;
+  padding: 7px 15px;
+  border: 0;
+  border-radius: 17px;
+  background: var(--button);
+  color: var(--text);
+  font: 15px/1.2 var(--font);
+  text-decoration: none;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.pillbtn:active {
+  filter: brightness(1.2);
+}
+
+.pillbtn.primary {
+  background: var(--send-on);
+  color: #ffffff;
+  font-weight: 600;
+}
+
+.pillbtn.done {
+  background: var(--on);
+  color: #06270f;
+}
+
+.pillbtn.danger {
+  background: var(--error);
+  color: #ffffff;
+}
+
+.pillbtn.quiet {
+  background: none;
+  color: var(--muted);
+  padding-left: 9px;
+  padding-right: 9px;
+}
+
+.pillbtn:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.offline {
+  flex: none;
+  padding: 5px 16px;
+  background: var(--note);
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 500;
+  text-align: center;
+}
+
+.scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  display: flex;
+  flex-direction: column;
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 100%;
+  max-width: var(--col);
+  margin: 0 auto;
+  padding: 10px max(10px, env(safe-area-inset-right)) calc(env(safe-area-inset-bottom) + 12px) max(10px, env(safe-area-inset-left));
+}
+
+.empty {
+  margin: auto;
+  padding: 24px;
+  max-width: 340px;
+  color: var(--muted);
+  font-size: 15px;
+  text-align: center;
+}
+
+.empty b {
+  display: block;
+  margin-bottom: 4px;
+  color: var(--text);
+  font-size: 17px;
+  font-weight: 600;
+}
+
+kbd {
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: var(--code);
+  font: 0.86em/1.4 var(--mono);
+}
+
+/* One pasted thing. */
+.card {
+  min-width: 0;
+  border-radius: 20px;
+  background: var(--agent);
+  overflow: hidden;
+  animation: card-in 0.18s ease-out;
+}
+
+@keyframes card-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card {
+    animation: none;
+  }
+}
+
+.card-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 10px 0 12px;
+  min-height: 36px;
+}
+
+/* What it is taken to be; a press changes that. */
+.kind {
+  flex: none;
+  appearance: none;
+  -webkit-appearance: none;
+  margin: 0;
+  padding: 3px 9px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--badge);
+  color: var(--link);
+  font: 600 12px/1.3 var(--font);
+  letter-spacing: 0.02em;
+}
+
+/* The arrow says it can be changed. */
+select.kind {
+  field-sizing: content;
+  padding-right: 22px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M7 10l5 5 5-5' fill='none' stroke='%238e8e93' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 7px center;
+  background-size: 11px;
+  cursor: pointer;
+}
+
+.when {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.card-body {
+  position: relative;
+  padding: 8px 15px 4px;
+  overflow-wrap: anywhere;
+}
+
+/* A long thing is cut at most of a screen; the script uses the same height. */
+.card-body.clamped {
+  max-height: min(64vh, 620px);
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(#000 78%, transparent);
+  mask-image: linear-gradient(#000 78%, transparent);
+}
+
+.more {
+  display: block;
+  margin: 0 0 0 6px;
+}
+
+.raw {
+  margin: 0;
+  font: 14px/1.45 var(--mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.plain {
+  margin: 0;
+  white-space: pre-wrap;
+}
+
+.card-body a,
+.full-body a {
+  color: var(--link);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.links {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.links a {
+  font-size: 17px;
+  font-weight: 500;
+}
+
+.links small {
+  display: block;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.codebox {
+  margin: 0 -5px;
+  padding: 9px 11px;
+  border-radius: 12px;
+  background: var(--pre);
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  font: 14px/1.45 var(--mono);
+  white-space: pre;
+}
+
+.codebox code {
+  font: inherit;
+}
+
+/* Markdown, drawn. */
+.md > * {
+  margin: 0;
+}
+
+.md > * + * {
+  margin-top: 0.8em;
+}
+
+.md h1,
+.md h2,
+.md h3,
+.md h4,
+.md h5,
+.md h6 {
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.md h1 {
+  font-size: 1.3em;
+}
+
+.md h2 {
+  font-size: 1.18em;
+}
+
+.md h3,
+.md h4,
+.md h5,
+.md h6 {
+  font-size: 1.05em;
+}
+
+.md ul,
+.md ol {
+  padding-left: 1.4em;
+}
+
+.md li + li {
+  margin-top: 0.25em;
+}
+
+.md code {
+  font: 0.86em/1.4 var(--mono);
+  background: var(--code);
+  border-radius: 6px;
+  padding: 1px 5px;
+}
+
+.md pre {
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  background: var(--pre);
+  border-radius: 12px;
+  padding: 8px 11px;
+}
+
+.md pre code {
+  display: block;
+  background: none;
+  padding: 0;
+  font-size: 14px;
+  white-space: pre;
+}
+
+.md blockquote {
+  margin-left: 0;
+  padding-left: 12px;
+  border-left: 3px solid var(--quote);
+  color: var(--muted);
+}
+
+.md img {
+  max-width: 100%;
+  border-radius: 12px;
+}
+
+.md hr {
+  border: 0;
+  border-top: 0.5px solid var(--hair);
+}
+
+.md table {
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+  border-collapse: collapse;
+  font-size: 15px;
+}
+
+.md th,
+.md td {
+  padding: 4px 10px;
+  border-bottom: 0.5px solid var(--hair);
+  text-align: left;
+}
+
+.hljs-keyword,
+.hljs-selector-tag,
+.hljs-literal,
+.hljs-doctag,
+.hljs-meta .hljs-keyword {
+  color: var(--c-key);
+}
+
+.hljs-string,
+.hljs-regexp,
+.hljs-symbol,
+.hljs-template-tag,
+.hljs-meta .hljs-string {
+  color: var(--c-str);
+}
+
+.hljs-number,
+.hljs-bullet,
+.hljs-variable.constant_ {
+  color: var(--c-num);
+}
+
+.hljs-title,
+.hljs-section,
+.hljs-name,
+.hljs-attr,
+.hljs-attribute,
+.hljs-selector-id,
+.hljs-selector-class {
+  color: var(--c-name);
+}
+
+.hljs-type,
+.hljs-built_in,
+.hljs-class .hljs-title,
+.hljs-title.class_ {
+  color: var(--c-type);
+}
+
+.hljs-comment,
+.hljs-quote,
+.hljs-meta {
+  color: var(--muted);
+}
+
+.hljs-addition {
+  color: var(--c-add);
+}
+
+.hljs-deletion {
+  color: var(--error);
+}
+
+.hljs-emphasis {
+  font-style: italic;
+}
+
+.hljs-strong {
+  font-weight: 700;
+}
+
+/* A picture: a press shows it whole. */
+.shot {
+  display: block;
+  max-width: 100%;
+  max-height: 420px;
+  margin: 0 -5px;
+  border-radius: 12px;
+  background: var(--pre);
+  cursor: zoom-in;
+}
+
+.filebox {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.file-face {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  background: var(--badge);
+  color: var(--link);
+}
+
+.file-name {
+  min-width: 0;
+  font-weight: 500;
+}
+
+.file-name small {
+  display: block;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 400;
+}
+
+.card-acts {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 8px 10px 10px;
+}
+
+.card-acts .spacer {
+  flex: 1;
+}
+
+/* Opens the thing over the whole screen. */
+.grow {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 28px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 14px;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.grow:hover,
+.grow:focus-visible {
+  background: var(--button);
+  color: var(--text);
+}
+
+/* One thing over the whole screen, scrolling both ways; Done or Escape goes back. */
+.full {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: var(--bg);
+  color: var(--text);
+  flex-direction: column;
+}
+
+.full[open] {
+  display: flex;
+}
+
+.full-bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: calc(env(safe-area-inset-top) + 8px) max(12px, env(safe-area-inset-right)) 8px max(12px, env(safe-area-inset-left));
+  border-bottom: 0.5px solid var(--hair);
+}
+
+.full-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  -webkit-overflow-scrolling: touch;
+  padding: 16px max(16px, env(safe-area-inset-right)) calc(env(safe-area-inset-bottom) + 24px) max(16px, env(safe-area-inset-left));
+  overflow-wrap: anywhere;
+}
+
+.full-body > .md,
+.full-body > .plain,
+.full-body > .links {
+  max-width: 860px;
+  margin: 0 auto;
+}
+
+/* Code keeps its long lines: the screen scrolls sideways, not the box. */
+.full-body > .codebox {
+  width: max-content;
+  min-width: 100%;
+  margin: 0;
+  padding: 0;
+  background: none;
+  overflow: visible;
+}
+
+.pillbtn.bin {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 32px;
+  padding: 0;
+}
+
+/* The paste box, the same shape as the chat page's message box. It sits under the top bar, above the newest thing. */
+.composer {
+  flex: none;
+  padding: 10px max(10px, env(safe-area-inset-right)) 2px max(10px, env(safe-area-inset-left));
+}
+
+.inputs {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  max-width: var(--col);
+  margin: 0 auto;
+}
+
+.add {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--agent);
+  color: var(--text);
+  cursor: pointer;
+}
+
+.add:active {
+  filter: brightness(1.25);
+}
+
+.picker {
+  display: none;
+}
+
+.pill {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: flex-end;
+  padding: 4px 4px 4px 16px;
+  border-radius: 22px;
+  background: var(--agent);
+}
+
+.pill textarea,
+.pill input {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  padding: 6px 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: var(--text);
+  font: 17px/1.3 var(--font);
+  resize: none;
+}
+
+.pill textarea {
+  max-height: 40vh;
+}
+
+.pill input {
+  height: 34px;
+  padding-right: 12px;
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.pill textarea::placeholder,
+.pill input::placeholder {
+  color: var(--muted);
+}
+
+/* With the box empty this pastes from the clipboard; with words in it, it sends them. */
+.send {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  margin-left: 8px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--send-on);
+  color: #ffffff;
+  cursor: pointer;
+}
+
+.send:active {
+  filter: brightness(1.2);
+}
+
+.send .i-send,
+.has-text .send .i-paste {
+  display: none;
+}
+
+.has-text .send .i-send {
+  display: block;
+}
+
+/* Something is being dragged over the page. */
+.drop {
+  position: fixed;
+  inset: 0;
+  z-index: 8;
+  display: grid;
+  place-items: center;
+  background: rgba(0, 0, 0, 0.55);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+  pointer-events: none;
+}
+
+.drop-in {
+  padding: 18px 28px;
+  border: 2px dashed var(--link);
+  border-radius: 26px;
+  color: #ffffff;
+  font-size: 20px;
+  font-weight: 600;
+}
+
+/* One image full size, over the page; a tap or Escape closes it. */
+.viewer {
+  position: fixed;
+  inset: 0;
+  z-index: 9;
+  display: grid;
+  place-items: center;
+  padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom);
+  background: rgba(0, 0, 0, 0.9);
+  cursor: zoom-out;
+}
+
+.viewer-img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+}
+
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: calc(env(safe-area-inset-bottom) + 24px);
+  z-index: 10;
+  max-width: calc(100% - 32px);
+  padding: 9px 16px;
+  border-radius: 20px;
+  background: var(--agent);
+  box-shadow: var(--shadow);
+  font-size: 15px;
+  text-align: center;
+  transform: translateX(-50%);
+  animation: card-in 0.18s ease-out;
+}
+
+.toast.bad {
+  color: var(--error);
+}
+
+@media (max-width: 430px) {
+  .name {
+    display: none;
+  }
+
+  .seg-btn {
+    padding-left: 11px;
+    padding-right: 11px;
+  }
+
+  .bar-act {
+    padding-left: 11px;
+    padding-right: 11px;
+  }
+}
