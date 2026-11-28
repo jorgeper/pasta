@@ -24,6 +24,9 @@ It exists to replace emailing things to yourself.
 - **Full screen.** Any text item opens over the whole screen, scrolling both ways.
 - **Archive.** Archiving takes an item off the scratchpad and keeps it. The archive is searchable and items can
   be restored. Delete removes an item for good.
+- **Yours, and everybody's.** Each person on the tailnet gets a scratchpad and archive of their own at `/`,
+  with no sign-in: Tailscale says who is asking. There is also one that everybody shares, at `/all`. The name in
+  the top bar switches between them, and an item can be moved from one to the other.
 - **Live.** Every open page updates the moment something changes on another device.
 - **Fast on a slow link.** What you send appears at once and can be copied before the server has answered.
 
@@ -43,6 +46,9 @@ echo hello | curl --data-binary @- https://pasta.<tailnet>.ts.net/    # add text
 curl -T photo.jpg https://pasta.<tailnet>.ts.net/                     # add a file
 curl https://pasta.<tailnet>.ts.net/raw                               # print the newest item
 ```
+
+These use your own scratchpad. For the one everybody shares, put `all` in the path: `…/all`, `…/all/photo.jpg`,
+`…/all/raw`.
 
 ### iPhone shortcuts
 
@@ -110,13 +116,20 @@ tailscale serve --bg --https=8443 7278     # https://<machine>.<tailnet>.ts.net:
 
 ### A shorter name
 
-[golink](https://github.com/tailscale/golink) gives a tailnet short links, so `go/pasta` can lead here.
+[golink](https://github.com/tailscale/golink) gives a tailnet short links, so `go/pasta` can lead here, and
+`go/pasta/all` to the common scratchpad.
 
 ## What to know
 
-- **Anyone on the tailnet can read and change everything**, including devices shared into it. Narrow that with
-  a Tailscale access rule on the `pasta` node if you need to. Requests that come through Tailscale Funnel (the
-  public internet) are refused.
+- **Anyone on the tailnet can read and change the common scratchpad**, including devices shared into it. Narrow
+  that with a Tailscale access rule on the `pasta` node if you need to. Requests that come through Tailscale
+  Funnel (the public internet) are refused.
+- **Your own scratchpad is private from other people using the page, not from whoever runs the server**: it is
+  all one database on their disk. Who you are comes from the headers `tailscale serve` adds, so a program on the
+  server itself, which can reach the app without Tailscale, can claim to be anyone.
+- **A device with no user** (a tagged one) has no scratchpad of its own: it sees the common one only.
+- **Coming from a version without private scratchpads**, everything already pasted goes to the first person who
+  opens the page after the update.
 - **Archive keeps, Delete removes.** A password you pasted stays in the archive until you delete it.
 - **Pasted HTML is never run.** Raw files are served sandboxed, Markdown is sanitised, and other sites open in
   the same browser cannot write here.
@@ -146,13 +159,14 @@ the page work, and the Markdown and code-colouring libraries, fetched afterwards
 
 | | |
 |---|---|
-| `GET /api/items` | the scratchpad, newest first; `?archived=1&q=words` for the archive |
-| `POST /api/items` | add: a text body, any other body as a file (`?name=`), or a multipart form |
+| `GET /api/items` | your scratchpad, newest first; `?archived=1&q=words` for the archive; `?space=all` for the common one |
+| `POST /api/items` | add: a text body, any other body as a file (`?name=`), or a multipart form; `?space=all` likewise |
 | `GET /api/items/:id/raw` | the item itself; `?download` to save it |
 | `POST /api/items/:id/archive`, `/restore` | move it between the scratchpad and the archive |
-| `PATCH /api/items/:id` | `{"show": "code"}` to say what it is; `null` to go back to the guess |
+| `PATCH /api/items/:id` | `{"show": "code"}` to say what it is, `null` to go back to the guess; `{"space": "all"}` or `"mine"` to move it |
 | `DELETE /api/items/:id` | remove it for good |
-| `POST /api/archive-all` | archive the whole scratchpad |
+| `POST /api/archive-all` | archive the whole scratchpad (`?space=all` for the common one) |
+| `GET /api/me` | who Tailscale says you are |
 | `GET /api/events` | a stream that says when anything changed |
 
 ### Deploying from the machine you develop on

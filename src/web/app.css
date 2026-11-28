@@ -130,6 +130,29 @@ button {
   font-weight: 600;
 }
 
+/* With a login the name is a switch between the person's own scratchpad and everybody's. */
+.who.switch {
+  justify-self: start;
+  padding: 5px 10px 5px 8px;
+  border-radius: 15px;
+  color: inherit;
+  text-decoration: none;
+}
+
+.who.switch:hover,
+.who.switch:active {
+  background: var(--agent);
+}
+
+.swap {
+  flex: none;
+  color: var(--muted);
+}
+
+.bar-act .ico {
+  display: none;
+}
+
 .dot {
   flex: none;
   width: 8px;
@@ -925,8 +948,22 @@ select.kind {
 }
 
 @media (max-width: 430px) {
-  .name {
+  .who:not(.switch) .name {
     display: none;
+  }
+
+  /* Room for the switch: "Archive all" is its picture alone. */
+  .bar-act .lbl {
+    display: none;
+  }
+
+  .bar-act .ico {
+    display: block;
+  }
+
+  .who.switch {
+    padding-left: 4px;
+    padding-right: 6px;
   }
 
   .seg-btn {

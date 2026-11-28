@@ -11,7 +11,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black">
 <meta name="apple-mobile-web-app-title" content="Pasta">
 <meta name="format-detection" content="telephone=no">
-<title>Pasta</title>
+<title>__TITLE__</title>
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/icon.svg">
@@ -22,12 +22,12 @@ __PRELOAD__<style>__CSS__</style>
 <div class="app pad" id="app">
   <header class="bar">
     <div class="bar-in">
-      <span class="who"><span class="dot" id="dot" title="Connecting"></span><span class="name">Pasta</span></span>
+      __WHO__
       <div class="seg" role="tablist" aria-label="View">
         <button class="seg-btn on" id="tab-pad" type="button" role="tab" aria-selected="true">Scratchpad</button>
         <button class="seg-btn" id="tab-archive" type="button" role="tab" aria-selected="false">Archive</button>
       </div>
-      <button class="pillbtn bar-act" id="archive-all" type="button" hidden>Archive all</button>
+      <button class="pillbtn bar-act" id="archive-all" type="button" title="Archive all" hidden><span class="lbl">Archive all</span><svg class="ico" viewBox="0 0 24 24" width="19" height="19" aria-hidden="true"><path d="M4 8h16v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2zM3 4h18v4H3zM10 12h4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
     </div>
   </header>
   <div class="offline" id="offline" role="status" hidden>Reconnecting…</div>

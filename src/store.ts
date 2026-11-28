@@ -20,7 +20,17 @@ export interface Item {
   text: string | null;
   /** How the person asked for it to be shown, over what the page would detect. */
   show: string | null;
+  /** Whose it is: a person's Tailscale login, or `COMMON` for the one everybody shares. */
+  owner: string;
 }
+
+/** The owner of what everybody on the tailnet shares. */
+export const COMMON = "";
+/**
+ * The owner of what was pasted before there were private scratchpads. It belongs to nobody until the first
+ * person the server can name opens the page, and then it is theirs (see `claim`).
+ */
+const UNCLAIMED = "?";
 
 const ALPHABET = "abcdefghjkmnpqrstuvwxyz23456789";
 
@@ -50,8 +60,20 @@ export class Store {
         name TEXT,
         size INTEGER NOT NULL,
         text TEXT,
-        show TEXT
+        show TEXT,
+        owner TEXT NOT NULL DEFAULT ''
       )`);
+    const columns = this.db.query("PRAGMA table_info(items)").all() as { name: string }[];
+    if (!columns.some((c) => c.name === "owner")) {
+      this.db.exec("ALTER TABLE items ADD COLUMN owner TEXT NOT NULL DEFAULT ''");
+      this.db.query("UPDATE items SET owner = ?").run(UNCLAIMED);
+    }
+    this.db.exec("CREATE INDEX IF NOT EXISTS items_owner ON items (owner, archived)");
+  }
+
+  /** What was pasted before private scratchpads existed becomes this person's. True if there was any. */
+  claim(owner: string): boolean {
+    return this.db.query("UPDATE items SET owner = ? WHERE owner = ?").run(owner, UNCLAIMED).changes > 0;
   }
 
   close(): void {
@@ -62,20 +84,20 @@ export class Store {
     return join(this.blobs, id);
   }
 
-  addText(text: string, name: string | null = null, mime = "text/plain"): Item {
+  addText(owner: string, text: string, name: string | null = null, mime = "text/plain"): Item {
     const id = newId();
     this.db
-      .query("INSERT INTO items (id, created, stored, mime, name, size, text) VALUES (?, ?, 'text', ?, ?, ?, ?)")
-      .run(id, Date.now(), mime, name, Buffer.byteLength(text), text);
+      .query("INSERT INTO items (id, created, stored, mime, name, size, text, owner) VALUES (?, ?, 'text', ?, ?, ?, ?, ?)")
+      .run(id, Date.now(), mime, name, Buffer.byteLength(text), text, owner);
     return this.get(id)!;
   }
 
-  async addFile(bytes: Uint8Array | Blob, mime: string, name: string | null): Promise<Item> {
+  async addFile(owner: string, bytes: Uint8Array | Blob, mime: string, name: string | null): Promise<Item> {
     const id = newId();
     const size = await Bun.write(this.blobPath(id), bytes);
     this.db
-      .query("INSERT INTO items (id, created, stored, mime, name, size) VALUES (?, ?, 'file', ?, ?, ?)")
-      .run(id, Date.now(), mime, name, size);
+      .query("INSERT INTO items (id, created, stored, mime, name, size, owner) VALUES (?, ?, 'file', ?, ?, ?, ?)")
+      .run(id, Date.now(), mime, name, size, owner);
     return this.get(id)!;
   }
 
@@ -83,33 +105,38 @@ export class Store {
     return this.db.query(`SELECT ${COLUMNS} FROM items WHERE id = ?`).get(id) as Item | null;
   }
 
-  /** The scratchpad, newest first. */
-  scratchpad(): Item[] {
-    return this.db.query(`SELECT ${COLUMNS} FROM items WHERE archived IS NULL ORDER BY seq DESC`).all() as Item[];
+  /** One owner's scratchpad, newest first. */
+  scratchpad(owner: string): Item[] {
+    return this.db.query(`SELECT ${COLUMNS} FROM items WHERE owner = ? AND archived IS NULL ORDER BY seq DESC`).all(owner) as Item[];
   }
 
-  /** The newest thing on the scratchpad. */
-  latest(): Item | null {
+  /** The newest thing on one owner's scratchpad. */
+  latest(owner: string): Item | null {
     return this.db
-      .query(`SELECT ${COLUMNS} FROM items WHERE archived IS NULL ORDER BY seq DESC LIMIT 1`)
-      .get() as Item | null;
+      .query(`SELECT ${COLUMNS} FROM items WHERE owner = ? AND archived IS NULL ORDER BY seq DESC LIMIT 1`)
+      .get(owner) as Item | null;
   }
 
-  /** The archive, last archived first; `q` matches text and file names. */
-  archive(q: string, limit = 200): Item[] {
+  /** One owner's archive, last archived first; `q` matches text and file names. */
+  archive(owner: string, q: string, limit = 200): Item[] {
     if (!q) {
       return this.db
-        .query(`SELECT ${COLUMNS} FROM items WHERE archived IS NOT NULL ORDER BY archived DESC, seq DESC LIMIT ?`)
-        .all(limit) as Item[];
+        .query(`SELECT ${COLUMNS} FROM items WHERE owner = ? AND archived IS NOT NULL ORDER BY archived DESC, seq DESC LIMIT ?`)
+        .all(owner, limit) as Item[];
     }
     const like = `%${q.replace(/[\\%_]/g, "\\$&")}%`;
     return this.db
       .query(
-        `SELECT ${COLUMNS} FROM items WHERE archived IS NOT NULL
+        `SELECT ${COLUMNS} FROM items WHERE owner = ?3 AND archived IS NOT NULL
          AND (text LIKE ?1 ESCAPE '\\' OR name LIKE ?1 ESCAPE '\\')
          ORDER BY archived DESC, seq DESC LIMIT ?2`,
       )
-      .all(like, limit) as Item[];
+      .all(like, limit, owner) as Item[];
+  }
+
+  /** Moves a thing to another owner's scratchpad or archive. */
+  setOwner(id: string, owner: string): boolean {
+    return this.db.query("UPDATE items SET owner = ? WHERE id = ?").run(owner, id).changes > 0;
   }
 
   setArchived(id: string, archived: boolean): boolean {
@@ -117,8 +144,8 @@ export class Store {
     return r.changes > 0;
   }
 
-  archiveAll(): number {
-    return this.db.query("UPDATE items SET archived = ? WHERE archived IS NULL").run(Date.now()).changes;
+  archiveAll(owner: string): number {
+    return this.db.query("UPDATE items SET archived = ? WHERE owner = ? AND archived IS NULL").run(Date.now(), owner).changes;
   }
 
   setShow(id: string, show: string | null): boolean {
@@ -135,4 +162,4 @@ export class Store {
   }
 }
 
-const COLUMNS = "id, created, archived, stored, mime, name, size, text, show";
+const COLUMNS = "id, created, archived, stored, mime, name, size, text, show, owner";

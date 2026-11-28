@@ -2,7 +2,7 @@
 // There is no sign-in. It listens on localhost and is reached through `tailscale serve`, so being on the tailnet
 // is the only key; see the README.
 import { basename, join } from "node:path";
-import { Store, type Item } from "./store.ts";
+import { COMMON, Store, type Item } from "./store.ts";
 
 const WEB = join(import.meta.dir, "web");
 
@@ -37,6 +37,14 @@ export interface App {
   store: Store;
 }
 
+const SWAP =
+  '<svg class="swap" viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M7 4L3 8l4 4M3 8h13M17 12l4 4-4 4M21 16H8" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+
+interface Who {
+  login: string | null;
+  name: string | null;
+}
+
 interface Asset {
   body: string;
   gzip: Uint8Array<ArrayBuffer>;
@@ -54,12 +62,37 @@ export async function createApp(dataDir: string, publicUrl?: string): Promise<Ap
   const store = new Store(dataDir);
   const assets = await buildAssets();
 
-  // Everyone with the page open: told to look again whenever anything changes.
-  const listeners = new Set<ReadableStreamDefaultController<Uint8Array>>();
+  /**
+   * Who is asking. `tailscale serve` names the tailnet user behind each request in these headers, and removes
+   * any a client sent itself. A device with no user (a tagged one), or a request from this machine that did not
+   * come through Tailscale, has no login: it sees the common scratchpad only.
+   */
+  let unclaimed = true;
+  function who(req: Request): Who {
+    const login = req.headers.get("tailscale-user-login")?.trim().toLowerCase() || null;
+    if (login && unclaimed) {
+      // What was pasted before there were private scratchpads goes to the first person who can be named.
+      store.claim(login);
+      unclaimed = false;
+    }
+    return { login, name: login ? words(req.headers.get("tailscale-user-name")) || login : null };
+  }
+
+  /** The owner a request means: the person's own scratchpad unless it asks for the common one or has no login. */
+  function ownerFor(me: Who, space: string | null): string {
+    return space === "all" || !me.login ? COMMON : me.login;
+  }
+
+  function mayTouch(me: Who, item: Item): boolean {
+    return item.owner === COMMON || item.owner === me.login;
+  }
+
+  // Everyone with the page open, and who they are: told to look again when something they can see changes.
+  const listeners = new Map<ReadableStreamDefaultController<Uint8Array>, string | null>();
   const encoder = new TextEncoder();
-  function changed(): void {
-    const chunk = encoder.encode("event: change\ndata: {}\n\n");
-    for (const c of listeners) {
+  function send(chunk: Uint8Array, owner: string | null): void {
+    for (const [c, login] of listeners) {
+      if (owner !== null && owner !== COMMON && owner !== login) continue;
       try {
         c.enqueue(chunk);
       } catch {
@@ -67,23 +100,18 @@ export async function createApp(dataDir: string, publicUrl?: string): Promise<Ap
       }
     }
   }
-  const beat = setInterval(() => {
-    const chunk = encoder.encode(": beat\n\n");
-    for (const c of listeners) {
-      try {
-        c.enqueue(chunk);
-      } catch {
-        listeners.delete(c);
-      }
-    }
-  }, 20_000);
+  function changed(...owners: string[]): void {
+    const chunk = encoder.encode("event: change\ndata: {}\n\n");
+    for (const owner of new Set(owners)) send(chunk, owner);
+  }
+  const beat = setInterval(() => send(encoder.encode(": beat\n\n"), null), 20_000);
 
-  function events(): Response {
+  function events(me: Who): Response {
     let mine: ReadableStreamDefaultController<Uint8Array>;
     const stream = new ReadableStream<Uint8Array>({
       start(c) {
         mine = c;
-        listeners.add(c);
+        listeners.set(c, me.login);
         c.enqueue(encoder.encode("retry: 2000\n\n"));
       },
       cancel() {
@@ -100,8 +128,8 @@ export async function createApp(dataDir: string, publicUrl?: string): Promise<Ap
    * asking for anything more. If the newest is a picture, the browser is told to start fetching it at once.
    */
   const template = assets.get("/index.html")!.body;
-  function page(): Asset {
-    const all = store.scratchpad();
+  function page(me: Who, owner: string): Asset {
+    const all = store.scratchpad(owner);
     const items: Item[] = [];
     let weight = 0;
     for (const item of all) {
@@ -109,30 +137,41 @@ export async function createApp(dataDir: string, publicUrl?: string): Promise<Ap
       if (items.length > 0 && weight > BOOT_MAX) break;
       items.push(item);
     }
-    const boot = JSON.stringify({ items, partial: items.length < all.length }).replace(/[<>&\u2028\u2029]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`);
+    const boot = JSON.stringify({ items, partial: items.length < all.length, space: owner === COMMON ? "all" : "mine", me: me.login ? me : null }).replace(/[<>&\u2028\u2029]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`);
     const first = all[0];
     const preload = first && first.stored === "file" && first.mime.startsWith("image/") ? `<link rel="preload" as="image" href="/api/items/${first.id}/raw">\n` : "";
-    return make(template.replace("__BOOT__", () => boot).replace("__PRELOAD__", preload), "text/html; charset=utf-8");
+    // The name in the top bar. For a person with a login it is also the switch between their own and the common one.
+    const dot = '<span class="dot" id="dot" title="Connecting"></span>';
+    const common = owner === COMMON;
+    const top = me.login
+      ? `<a class="who switch" href="${common ? "/" : "/all"}" title="${common ? "Everyone's scratchpad. Switch to yours" : "Your scratchpad. Switch to everyone's"}">${dot}<span class="name">${common ? "Everyone" : "Mine"}</span>${SWAP}</a>`
+      : `<span class="who">${dot}<span class="name">Pasta</span></span>`;
+    const html = template
+      .replace("__BOOT__", () => boot)
+      .replace("__PRELOAD__", preload)
+      .replace("__WHO__", top)
+      .replace("__TITLE__", me.login && common ? "Pasta · Everyone" : "Pasta");
+    return make(html, "text/html; charset=utf-8");
   }
 
   /** Takes whatever was sent and keeps it: text as text, anything else as a file. */
-  async function takeOne(bytes: Uint8Array, mime: string, name: string | null): Promise<Item> {
+  async function takeOne(owner: string, bytes: Uint8Array, mime: string, name: string | null): Promise<Item> {
     const type = (mime.split(";")[0] ?? "").trim().toLowerCase() || "application/octet-stream";
     const text = type.startsWith("image/") ? null : asText(bytes);
-    if (text !== null) return store.addText(text, name, type.startsWith("text/") || type === "application/json" ? type : "text/plain");
-    return store.addFile(bytes, type, name);
+    if (text !== null) return store.addText(owner, text, name, type.startsWith("text/") || type === "application/json" ? type : "text/plain");
+    return store.addFile(owner, bytes, type, name);
   }
 
-  async function take(req: Request, url: URL, nameFromPath: string | null = null): Promise<Item[]> {
+  async function take(owner: string, req: Request, url: URL, nameFromPath: string | null = null): Promise<Item[]> {
     const type = req.headers.get("content-type") ?? "";
     if (type.startsWith("multipart/form-data")) {
       const form = await req.formData();
       const made: Item[] = [];
       for (const [, value] of form) {
         if (typeof value === "string") {
-          if (value.length > 0) made.push(await takeOne(encoder.encode(value), "text/plain", null));
+          if (value.length > 0) made.push(await takeOne(owner, encoder.encode(value), "text/plain", null));
         } else if (value.size > 0) {
-          made.push(await takeOne(new Uint8Array(await value.arrayBuffer()), value.type, value.name || null));
+          made.push(await takeOne(owner, new Uint8Array(await value.arrayBuffer()), value.type, value.name || null));
         }
       }
       return made;
@@ -142,7 +181,7 @@ export async function createApp(dataDir: string, publicUrl?: string): Promise<Ap
     const name = nameFromPath ?? url.searchParams.get("name") ?? req.headers.get("x-filename");
     // curl sends a piped body as a form unless told otherwise: what it is comes from the bytes, not the label.
     const mime = type.startsWith("application/x-www-form-urlencoded") ? "" : type;
-    return [await takeOne(bytes, mime, name ? cleanName(name) : null)];
+    return [await takeOne(owner, bytes, mime, name ? cleanName(name) : null)];
   }
 
   function raw(item: Item, download: boolean): Response {
@@ -165,25 +204,28 @@ export async function createApp(dataDir: string, publicUrl?: string): Promise<Ap
 
   async function api(req: Request, url: URL, path: string): Promise<Response> {
     const method = req.method;
-    if (path === "/api/events" && method === "GET") return events();
+    const me = who(req);
+    if (path === "/api/events" && method === "GET") return events(me);
+    if (path === "/api/me" && method === "GET") return json(me);
+    const owner = ownerFor(me, url.searchParams.get("space"));
 
     if (path === "/api/items") {
       if (method === "GET") {
         const archived = url.searchParams.get("archived") === "1";
-        const items = archived ? store.archive(url.searchParams.get("q")?.trim() ?? "") : store.scratchpad();
+        const items = archived ? store.archive(owner, url.searchParams.get("q")?.trim() ?? "") : store.scratchpad(owner);
         return json({ items });
       }
       if (method === "POST") {
-        const made = await take(req, url);
+        const made = await take(owner, req, url);
         if (made.length === 0) return fail(400, "nothing was sent");
-        changed();
+        changed(owner);
         return json({ items: made }, 201);
       }
     }
 
     if (path === "/api/archive-all" && method === "POST") {
-      const n = store.archiveAll();
-      if (n) changed();
+      const n = store.archiveAll(owner);
+      if (n) changed(owner);
       return json({ archived: n });
     }
 
@@ -192,25 +234,35 @@ export async function createApp(dataDir: string, publicUrl?: string): Promise<Ap
       const id = m[1]!;
       const action = m[2];
       const item = store.get(id);
-      if (!item) return fail(404, "no such item");
+      // Another person's thing is, to this one, not there at all.
+      if (!item || !mayTouch(me, item)) return fail(404, "no such item");
       if (action === "raw" && (method === "GET" || method === "HEAD")) return raw(item, url.searchParams.has("download"));
       if ((action === "archive" || action === "restore") && method === "POST") {
         store.setArchived(id, action === "archive");
-        changed();
+        changed(item.owner);
         return json({ item: store.get(id) });
       }
       if (!action && method === "GET") return json({ item });
       if (!action && method === "DELETE") {
         store.remove(id);
-        changed();
+        changed(item.owner);
         return json({ deleted: id });
       }
       if (!action && method === "PATCH") {
-        const body = (await req.json().catch(() => null)) as { show?: unknown } | null;
+        const body = (await req.json().catch(() => null)) as { show?: unknown; space?: unknown } | null;
+        if (body && "space" in body) {
+          // Moving a thing between the person's own scratchpad and the common one.
+          if (body.space !== "all" && body.space !== "mine") return fail(400, "bad `space`");
+          if (body.space === "mine" && !me.login) return fail(400, "there is no scratchpad of your own without a Tailscale login");
+          const to = ownerFor(me, body.space);
+          store.setOwner(id, to);
+          changed(item.owner, to);
+          return json({ item: store.get(id) });
+        }
         const show = body?.show;
         if (show !== null && (typeof show !== "string" || !/^[a-z]{1,16}$/.test(show))) return fail(400, "bad `show`");
         store.setShow(id, show);
-        changed();
+        changed(item.owner);
         return json({ item: store.get(id) });
       }
     }
@@ -240,22 +292,29 @@ export async function createApp(dataDir: string, publicUrl?: string): Promise<Ap
       if (path.startsWith("/api/")) return await api(req, url, path);
 
       if (method === "GET" || method === "HEAD") {
-        if (path === "/") return asset(req, page(), "no-cache");
+        // The person's own scratchpad at `/`, the common one at `/all`.
+        if (path === "/" || path === "/all") {
+          const me = who(req);
+          return asset(req, page(me, ownerFor(me, path === "/all" ? "all" : "mine")), "private, no-cache");
+        }
         const a = assets.get(path);
         // The script's later pieces are named by what is in them, and the first by `?v=`: both can be kept for good.
         if (a) return asset(req, a, url.searchParams.has("v") || path.startsWith("/chunk-") ? "public, max-age=31536000, immutable" : "no-cache");
-        // For a terminal: `curl https://pasta…/raw` prints the newest thing on the scratchpad.
-        if (path === "/raw") {
-          const item = store.latest();
+        // For a terminal: `curl https://pasta…/raw` prints the newest thing on the scratchpad (`/all/raw`, the common one).
+        if (path === "/raw" || path === "/all/raw") {
+          const item = store.latest(ownerFor(who(req), path === "/raw" ? "mine" : "all"));
           return item ? raw(item, false) : fail(404, "the scratchpad is empty");
         }
       }
-      // For a terminal: `… | curl --data-binary @- https://pasta…/` and `curl -T file https://pasta…/`.
-      if ((method === "POST" && path === "/") || (method === "PUT" && /^\/[^/]+$/.test(path))) {
-        const name = method === "PUT" ? cleanName(decodeURIComponent(path.slice(1))) : null;
-        const made = await take(req, url, name);
+      // For a terminal: `… | curl --data-binary @- https://pasta…/` and `curl -T file https://pasta…/`;
+      // `…/all` and `…/all/` for the common scratchpad.
+      const put = method === "PUT" ? /^\/(all\/)?([^/]+)$/.exec(path) : null;
+      if ((method === "POST" && (path === "/" || path === "/all")) || put) {
+        const owner = ownerFor(who(req), path === "/all" || put?.[1] ? "all" : "mine");
+        const name = put ? cleanName(decodeURIComponent(put[2]!)) : null;
+        const made = await take(owner, req, url, name);
         if (made.length === 0) return fail(400, "nothing was sent");
-        changed();
+        changed(owner);
         const base = `${req.headers.get("x-forwarded-proto") ?? url.protocol.replace(":", "")}://${req.headers.get("host") ?? url.host}`;
         return new Response(made.map((i) => `${base}/api/items/${i.id}/raw\n`).join(""), { status: 201 });
       }
@@ -271,7 +330,7 @@ export async function createApp(dataDir: string, publicUrl?: string): Promise<Ap
     store,
     close() {
       clearInterval(beat);
-      for (const c of listeners) {
+      for (const c of listeners.keys()) {
         try {
           c.close();
         } catch {}
@@ -366,6 +425,21 @@ function asText(bytes: Uint8Array): string | null {
   } catch {
     return null;
   }
+}
+
+/** A header's words. Tailscale sends a name with letters outside ASCII in the mail-header encoding. */
+function words(value: string | null): string {
+  if (!value) return "";
+  return value
+    .replace(/=\?utf-8\?q\?(.*?)\?=/gi, (_, q: string) => {
+      try {
+        return decodeURIComponent(q.replace(/_/g, " ").replace(/%/g, "%25").replace(/=([0-9a-f]{2})/gi, "%$1"));
+      } catch {
+        return q;
+      }
+    })
+    .trim()
+    .slice(0, 100);
 }
 
 function cleanName(name: string): string {

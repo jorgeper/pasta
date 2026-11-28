@@ -161,7 +161,7 @@ test("with its full address known, any other name or plain HTTP is sent on to it
 test("the page arrives with the scratchpad in it, newest first", async () => {
   await ask("/api/archive-all", { method: "POST" });
   const boot = async () => JSON.parse(/<script type="application\/json" id="boot">(.*?)<\/script>/s.exec(await (await ask("/")).text())![1]!);
-  expect(await boot()).toEqual({ items: [], partial: false });
+  expect(await boot()).toEqual({ items: [], partial: false, space: "all", me: null });
 
   await ask("/api/items", { method: "POST", headers: { "content-type": "text/plain" }, body: "older" });
   await ask("/api/items", { method: "POST", headers: { "content-type": "text/plain" }, body: "</script><script>alert(1)</script> & newer" });
@@ -185,6 +185,98 @@ test("the page arrives with the scratchpad in it, newest first", async () => {
   expect(part.items.length).toBe(1);
   expect(part.items[0].text[0]).toBe("y");
   await ask("/api/archive-all", { method: "POST" });
+});
+
+test("each person has a scratchpad of their own, and there is one everybody shares", async () => {
+  const dir3 = mkdtempSync(join(tmpdir(), "pasta-test-"));
+  const two = await createApp(dir3);
+  const as = (login: string | null, path: string, init: RequestInit = {}) =>
+    two.fetch(new Request(at + path, { ...init, headers: { ...(init.headers as Record<string, string>), ...(login ? { "tailscale-user-login": login, "tailscale-user-name": login.split("@")[0]! } : {}) } }));
+  const texts = async (login: string | null, q = "") => ((await (await as(login, `/api/items${q}`)).json()) as any).items.map((i: any) => i.text);
+  const add = async (login: string | null, body: string, q = "") =>
+    ((await (await as(login, `/api/items${q}`, { method: "POST", headers: { "content-type": "text/plain" }, body })).json()) as any).items[0].id as string;
+
+  const anas = await add("ana@example.com", "ana's secret");
+  await add("ben@example.com", "ben's note");
+  const shared = await add("ana@example.com", "for everyone", "?space=all");
+
+  // Each sees their own, and nobody the other's.
+  expect(await texts("ana@example.com")).toEqual(["ana's secret"]);
+  expect(await texts("ben@example.com")).toEqual(["ben's note"]);
+  expect(await texts("Ana@Example.com")).toEqual(["ana's secret"]);
+  // The common one is the same for all, and it is all a device with no login has.
+  expect(await texts("ben@example.com", "?space=all")).toEqual(["for everyone"]);
+  expect(await texts(null)).toEqual(["for everyone"]);
+  expect(await texts(null, "?space=mine")).toEqual(["for everyone"]);
+
+  // Another person's thing is not there, by any route.
+  expect((await as("ben@example.com", `/api/items/${anas}`)).status).toBe(404);
+  expect((await as("ben@example.com", `/api/items/${anas}/raw`)).status).toBe(404);
+  expect((await as(null, `/api/items/${anas}/raw`)).status).toBe(404);
+  expect((await as("ben@example.com", `/api/items/${anas}`, { method: "DELETE" })).status).toBe(404);
+  expect((await as("ben@example.com", `/api/items/${anas}/archive`, { method: "POST" })).status).toBe(404);
+  expect((await as("ben@example.com", `/api/items/${anas}`, { method: "PATCH", body: JSON.stringify({ space: "mine" }) })).status).toBe(404);
+  expect((await as("ana@example.com", `/api/items/${anas}/raw`)).status).toBe(200);
+  expect((await as("ben@example.com", `/api/items/${shared}/raw`)).status).toBe(200);
+
+  // The pages and the terminal routes follow the same rule.
+  expect(await (await as("ana@example.com", "/")).text()).toContain("ana's secret");
+  expect(await (await as("ben@example.com", "/")).text()).not.toContain("ana's secret");
+  const everyone = await (await as("ben@example.com", "/all")).text();
+  expect(everyone).toContain("for everyone");
+  expect(everyone).not.toContain("ben's note");
+  expect(everyone).toContain('"space":"all"');
+  expect(await (await as(null, "/")).text()).toContain('"me":null');
+  expect(await (await as("ben@example.com", "/raw")).text()).toBe("ben's note");
+  expect(await (await as("ben@example.com", "/all/raw")).text()).toBe("for everyone");
+  await as("ben@example.com", "/all", { method: "POST", body: "piped to all" });
+  await as("ben@example.com", "/all/list.txt", { method: "PUT", body: "put to all" });
+  await as("ben@example.com", "/mine.txt", { method: "PUT", body: "put to mine" });
+  expect(await texts("ana@example.com", "?space=all")).toEqual(["put to all", "piped to all", "for everyone"]);
+  expect(await texts("ben@example.com")).toEqual(["put to mine", "ben's note"]);
+
+  // A thing moves from one's own to everybody's and back; archive-all touches one scratchpad only.
+  await as("ana@example.com", `/api/items/${anas}`, { method: "PATCH", body: JSON.stringify({ space: "all" }) });
+  expect(await texts("ben@example.com", "?space=all")).toContain("ana's secret");
+  await as("ben@example.com", `/api/items/${anas}`, { method: "PATCH", body: JSON.stringify({ space: "mine" }) });
+  expect(await texts("ben@example.com")).toContain("ana's secret");
+  expect(await texts("ana@example.com")).toEqual([]);
+  expect((await as(null, `/api/items/${shared}`, { method: "PATCH", body: JSON.stringify({ space: "mine" }) })).status).toBe(400);
+  await as("ben@example.com", "/api/archive-all", { method: "POST" });
+  expect(await texts("ben@example.com")).toEqual([]);
+  expect((await texts("ana@example.com", "?space=all")).length).toBe(3);
+
+  expect(await (await as("ana@example.com", "/api/me")).json()).toEqual({ login: "ana@example.com", name: "ana" });
+  expect(await (await as(null, "/api/me")).json()).toEqual({ login: null, name: null });
+  two.close();
+  rmSync(dir3, { recursive: true, force: true });
+});
+
+test("what was pasted before there were private scratchpads goes to the first person named", async () => {
+  const dir4 = mkdtempSync(join(tmpdir(), "pasta-test-"));
+  // A database from before: no owner column.
+  const { Database } = await import("bun:sqlite");
+  const old = new Database(join(dir4, "pasta.db"), { create: true });
+  old.exec("CREATE TABLE items (seq INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT NOT NULL UNIQUE, created INTEGER NOT NULL, archived INTEGER, stored TEXT NOT NULL, mime TEXT NOT NULL, name TEXT, size INTEGER NOT NULL, text TEXT, show TEXT)");
+  old.exec("INSERT INTO items (id, created, stored, mime, size, text) VALUES ('aaa', 1, 'text', 'text/plain', 3, 'old'), ('bbb', 2, 'text', 'text/plain', 4, 'old2')");
+  old.exec("UPDATE items SET archived = 5 WHERE id = 'bbb'");
+  old.close();
+  const moved = await createApp(dir4);
+  const list = async (login: string | null, q = "") =>
+    ((await (await moved.fetch(new Request(`${at}/api/items${q}`, { headers: login ? { "tailscale-user-login": login } : {} }))).json()) as any).items.map((i: any) => i.text);
+  // Until someone is named it is nobody's, and not in the common one.
+  expect(await list(null)).toEqual([]);
+  expect(await list("first@example.com")).toEqual(["old"]);
+  expect(await list("first@example.com", "?archived=1")).toEqual(["old2"]);
+  expect(await list("second@example.com")).toEqual([]);
+  expect(await list(null)).toEqual([]);
+  moved.close();
+  // And it stays theirs after a restart.
+  const again = await createApp(dir4);
+  expect(((await (await again.fetch(new Request(`${at}/api/items`, { headers: { "tailscale-user-login": "second@example.com" } }))).json()) as any).items).toEqual([]);
+  expect(((await (await again.fetch(new Request(`${at}/api/items`, { headers: { "tailscale-user-login": "first@example.com" } }))).json()) as any).items.length).toBe(1);
+  again.close();
+  rmSync(dir4, { recursive: true, force: true });
 });
 
 test("nothing sent is refused", async () => {

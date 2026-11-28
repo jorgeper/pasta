@@ -12,6 +12,8 @@ interface Item {
   size: number;
   text: string | null;
   show: string | null;
+  /** A person's login, or "" for the scratchpad everybody shares. */
+  owner: string;
 }
 
 type View = "pad" | "archive";
@@ -36,6 +38,10 @@ const toastEl = $("toast");
 const touch = matchMedia("(pointer: coarse)").matches;
 
 let view: View = "pad";
+/** Which scratchpad this page is: the person's own (`/`) or the one everybody shares (`/all`). */
+let space: "mine" | "all" = location.pathname.startsWith("/all") ? "all" : "mine";
+/** Whether the server knows who this is. Without that there is only the common scratchpad. */
+let known = false;
 let items: Item[] = [];
 /** Which things are shown raw; the rest are shown as a preview when there is one. */
 const rawIds = new Set<string>();
@@ -58,7 +64,7 @@ async function call<T>(path: string, init?: RequestInit): Promise<T> {
 async function load(): Promise<void> {
   const mine = ++loads;
   const wanted = view;
-  const q = view === "archive" ? `?archived=1&q=${encodeURIComponent(search.value.trim())}` : "";
+  const q = `?space=${space}${view === "archive" ? `&archived=1&q=${encodeURIComponent(search.value.trim())}` : ""}`;
   try {
     const got = await call<{ items: Item[] }>(`/api/items${q}`);
     if (mine !== loads || wanted !== view) return;
@@ -123,13 +129,14 @@ async function addText(text: string): Promise<void> {
     size: new Blob([text]).size,
     text,
     show: null,
+    owner: "",
   };
   sending.unshift(temp);
   render();
   toTop();
   busy(1);
   try {
-    const made = (await call<{ items: Item[] }>("/api/items", { method: "POST", headers: { "content-type": "text/plain; charset=utf-8" }, body: text })).items;
+    const made = (await call<{ items: Item[] }>(`/api/items?space=${space}`, { method: "POST", headers: { "content-type": "text/plain; charset=utf-8" }, body: text })).items;
     for (const item of made) {
       settled.add(item.id);
       if (!items.some((i) => i.id === item.id)) items.unshift(item);
@@ -152,7 +159,7 @@ async function addFiles(files: Iterable<File | Blob>): Promise<void> {
   busy(1);
   try {
     for (const file of files) {
-      const name = file instanceof File && file.name ? `?name=${encodeURIComponent(file.name)}` : "";
+      const name = `?space=${space}${file instanceof File && file.name ? `&name=${encodeURIComponent(file.name)}` : ""}`;
       await added(
         call<{ items: Item[] }>(`/api/items${name}`, {
           method: "POST",
@@ -635,6 +642,11 @@ full.addEventListener("close", () => {
   full.replaceChildren();
 });
 
+const TO_ALL =
+  '<svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true"><path d="M9 11a3.200 3.200 0 1 0 0-6.400A3.200 3.200 0 0 0 9 11zM3 19c0-3 2.700-5 6-5s6 2 6 5M16 4.900a3.200 3.200 0 0 1 0 6M17.500 14.300c2.100.600 3.500 2.300 3.500 4.700" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const TO_MINE =
+  '<svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true"><path d="M12 11a3.400 3.400 0 1 0 0-6.800A3.400 3.400 0 0 0 12 11zM5 19.500c0-3.200 3-5.500 7-5.500s7 2.300 7 5.500" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+
 const BIN =
   '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 7h16M10 3.500h4M6.500 7l.8 11.200a2 2 0 0 0 2 1.800h5.400a2 2 0 0 0 2-1.800L17.500 7M10 11v5M14 11v5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 
@@ -710,6 +722,22 @@ function card(item: Item): HTMLElement {
     );
   }
   acts.append(el("span", "spacer"));
+  if (known) {
+    // From the person's own scratchpad to everybody's, or back.
+    const to = space === "mine" ? "all" : "mine";
+    const move = act("", "quiet bin", () => {
+      drop(item.id);
+      toast(to === "all" ? "Moved to Everyone" : "Moved to Mine");
+      void call(`/api/items/${item.id}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ space: to }) }).catch((err) => {
+        toast(`Not moved: ${message(err)}`, true);
+        void load();
+      });
+    });
+    move.innerHTML = to === "all" ? TO_ALL : TO_MINE;
+    move.title = to === "all" ? "Move to Everyone" : "Move to Mine";
+    move.setAttribute("aria-label", move.title);
+    acts.append(move);
+  }
   // Deleting is for good, so it takes two presses.
   let armed = 0;
   const bin = act("", "quiet bin", (b) => {
@@ -844,7 +872,7 @@ $("tab-archive").addEventListener("click", () => show("archive"));
 archiveAll.addEventListener("click", () => {
   items = [];
   render();
-  void change("/api/archive-all", "POST");
+  void change(`/api/archive-all?space=${space}`, "POST");
 });
 let searchTimer = 0;
 search.addEventListener("input", () => {
@@ -884,10 +912,13 @@ if (vv) {
  * so that it can be read and copied at once; the rest follow a moment later.
  */
 function start(): void {
-  let boot: { items: Item[]; partial: boolean } | null = null;
+  type Boot = { items: Item[]; partial: boolean; space?: "mine" | "all"; me?: unknown };
+  let boot = null as Boot | null;
   try {
-    boot = JSON.parse($("boot").textContent ?? "") as { items: Item[]; partial: boolean };
+    boot = JSON.parse($("boot").textContent ?? "") as Boot;
   } catch {}
+  if (boot?.space) space = boot.space;
+  known = Boolean(boot?.me);
   if (!boot || !Array.isArray(boot.items)) return show("pad");
   const all = boot.items;
   const partial = boot.partial;
