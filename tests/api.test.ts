@@ -158,6 +158,35 @@ test("with its full address known, any other name or plain HTTP is sent on to it
   rmSync(dir2, { recursive: true, force: true });
 });
 
+test("the page arrives with the scratchpad in it, newest first", async () => {
+  await ask("/api/archive-all", { method: "POST" });
+  const boot = async () => JSON.parse(/<script type="application\/json" id="boot">(.*?)<\/script>/s.exec(await (await ask("/")).text())![1]!);
+  expect(await boot()).toEqual({ items: [], partial: false });
+
+  await ask("/api/items", { method: "POST", headers: { "content-type": "text/plain" }, body: "older" });
+  await ask("/api/items", { method: "POST", headers: { "content-type": "text/plain" }, body: "</script><script>alert(1)</script> & newer" });
+  const got = await boot();
+  expect(got.items.map((i: any) => i.text)).toEqual(["</script><script>alert(1)</script> & newer", "older"]);
+  // What was pasted cannot end the block it is carried in.
+  const html = await (await ask("/")).text();
+  expect(html.match(/<\/script>/g)!.length).toBe(html.match(/<script[ >]/g)!.length);
+  expect(html).not.toContain("alert(1)</script>");
+
+  // A newest thing that is a picture is fetched without waiting for the script.
+  const made = await ask("/api/items?name=dot.png", { method: "POST", headers: { "content-type": "image/png" }, body: PNG });
+  const id = ((await made.json()) as any).items[0].id;
+  expect(await (await ask("/")).text()).toContain(`<link rel="preload" as="image" href="/api/items/${id}/raw">`);
+
+  // A very full scratchpad is carried in part, and says so.
+  await ask("/api/items", { method: "POST", headers: { "content-type": "text/plain" }, body: "x".repeat(200_000) });
+  await ask("/api/items", { method: "POST", headers: { "content-type": "text/plain" }, body: "y".repeat(200_000) });
+  const part = await boot();
+  expect(part.partial).toBe(true);
+  expect(part.items.length).toBe(1);
+  expect(part.items[0].text[0]).toBe("y");
+  await ask("/api/archive-all", { method: "POST" });
+});
+
 test("nothing sent is refused", async () => {
   expect((await ask("/api/items", { method: "POST", body: "" })).status).toBe(400);
 });

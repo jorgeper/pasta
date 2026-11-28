@@ -711,6 +711,52 @@ select.kind {
   padding: 0;
 }
 
+/* Something is on its way to the server: a light runs round the edge of the paste box, and of the thing itself. */
+@property --turn {
+  syntax: "<angle>";
+  initial-value: 0deg;
+  inherits: false;
+}
+
+.pill,
+.card {
+  position: relative;
+}
+
+.busy .pill::before,
+.card.sending::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  padding: 2px;
+  border-radius: inherit;
+  background: conic-gradient(from var(--turn), transparent 0 50%, var(--send-on) 72%, #9fe0ff 88%, transparent 100%);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  animation: turn 1.1s linear infinite;
+  pointer-events: none;
+}
+
+@keyframes turn {
+  to {
+    --turn: 360deg;
+  }
+}
+
+/* Where the light cannot turn, the edge is simply lit. */
+@media (prefers-reduced-motion: reduce) {
+  .busy .pill::before,
+  .card.sending::before {
+    background: var(--send-on);
+    animation: none;
+  }
+}
+
+.card .wait {
+  opacity: 0.4;
+}
+
 /* The paste box, the same shape as the chat page's message box. It sits under the top bar, above the newest thing. */
 .composer {
   flex: none;

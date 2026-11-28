@@ -85,21 +85,84 @@ function online(on: boolean): void {
   $("offline").hidden = on;
 }
 
+/**
+ * Words typed or pasted here that the server has not yet answered for. They are shown at once, at the top, and can
+ * be copied at once: the page does not wait for the server to show what it already has.
+ */
+let sending: Item[] = [];
+let sendingCount = 0;
+/** Cards that take a sending card's place: they do not arrive with a movement of their own. */
+const settled = new Set<string>();
+let working = 0;
+
+function isSending(item: Item): boolean {
+  return item.id.startsWith("sending-");
+}
+
+/** What the list shows: on the scratchpad, what is being sent comes first. */
+function shown(): Item[] {
+  return view === "pad" && sending.length > 0 ? [...sending, ...items] : items;
+}
+
+/** While anything is on its way to the server, the paste box says so with a light running round its edge. */
+function busy(change: number): void {
+  working += change;
+  app.classList.toggle("busy", working > 0);
+}
+
 async function addText(text: string): Promise<void> {
   if (!text.trim()) return;
-  await added(call<{ items: Item[] }>("/api/items", { method: "POST", headers: { "content-type": "text/plain; charset=utf-8" }, body: text }));
+  if (view !== "pad") show("pad");
+  const temp: Item = {
+    id: `sending-${++sendingCount}`,
+    created: Date.now(),
+    archived: null,
+    stored: "text",
+    mime: "text/plain",
+    name: null,
+    size: new Blob([text]).size,
+    text,
+    show: null,
+  };
+  sending.unshift(temp);
+  render();
+  toTop();
+  busy(1);
+  try {
+    const made = (await call<{ items: Item[] }>("/api/items", { method: "POST", headers: { "content-type": "text/plain; charset=utf-8" }, body: text })).items;
+    for (const item of made) {
+      settled.add(item.id);
+      if (!items.some((i) => i.id === item.id)) items.unshift(item);
+    }
+  } catch (err) {
+    toast(`Not added: ${message(err)}`, true);
+    // The words go back in the box, so they are not lost.
+    if (box.value === "") {
+      box.value = text;
+      boxChanged();
+    }
+  } finally {
+    sending = sending.filter((i) => i !== temp);
+    busy(-1);
+    render();
+  }
 }
 
 async function addFiles(files: Iterable<File | Blob>): Promise<void> {
-  for (const file of files) {
-    const name = file instanceof File && file.name ? `?name=${encodeURIComponent(file.name)}` : "";
-    await added(
-      call<{ items: Item[] }>(`/api/items${name}`, {
-        method: "POST",
-        headers: { "content-type": file.type || "application/octet-stream" },
-        body: file,
-      }),
-    );
+  busy(1);
+  try {
+    for (const file of files) {
+      const name = file instanceof File && file.name ? `?name=${encodeURIComponent(file.name)}` : "";
+      await added(
+        call<{ items: Item[] }>(`/api/items${name}`, {
+          method: "POST",
+          headers: { "content-type": file.type || "application/octet-stream" },
+          body: file,
+        }),
+      );
+    }
+  } finally {
+    busy(-1);
   }
 }
 
@@ -308,8 +371,8 @@ document.addEventListener("keydown", (e) => {
     const active = document.activeElement;
     if ((active === box || active === search) && (active as HTMLTextAreaElement).selectionStart !== (active as HTMLTextAreaElement).selectionEnd) return;
     // With one thing open over the whole screen, that is the one meant.
-    const opened = fullId ? items.find((i) => i.id === fullId) : undefined;
-    const newest = opened ?? items[0];
+    const opened = fullId ? shown().find((i) => i.id === fullId) : undefined;
+    const newest = opened ?? shown()[0];
     if (!newest) return;
     e.preventDefault();
     const button = opened ? full.querySelector<HTMLButtonElement>(".copy") : cards.get(newest.id)?.el.querySelector<HTMLButtonElement>(".copy");
@@ -532,7 +595,7 @@ function openFull(id: string): void {
 /** Draws the open thing again, keeping the place it was scrolled to; closes if the thing is gone. */
 function drawFull(): void {
   if (!fullId) return;
-  const item = items.find((i) => i.id === fullId);
+  const item = shown().find((i) => i.id === fullId);
   if (!item || item.stored !== "text") {
     full.close();
     return;
@@ -665,6 +728,14 @@ function card(item: Item): HTMLElement {
     void change(`/api/items/${item.id}`, "DELETE");
   });
   bin.innerHTML = BIN;
+  if (isSending(item)) {
+    // Not yet on the server: it can be read and copied, and nothing else.
+    root.classList.add("sending");
+    for (const b of [download, bin, ...acts.querySelectorAll<HTMLElement>("button:not(.copy)"), ...head.querySelectorAll<HTMLElement>("select, .grow")]) {
+      b.setAttribute("inert", "");
+      b.classList.add("wait");
+    }
+  }
   bin.title = "Delete";
   bin.setAttribute("aria-label", "Delete");
   acts.append(bin);
@@ -689,14 +760,16 @@ function clamp(root: HTMLElement, id: string): void {
 }
 
 function render(): void {
-  const shown = new Set<string>();
+  const seen = new Set<string>();
   let before: Element | null = null;
-  for (const item of items) {
-    shown.add(item.id);
+  const all = shown();
+  for (const item of all) {
+    seen.add(item.id);
     const sig = `${item.show}|${item.archived}|${rawIds.has(item.id)}|${rich !== null}`;
     let have = cards.get(item.id);
     if (!have || have.sig !== sig) {
       const made = card(item);
+      if (settled.delete(item.id)) made.style.animation = "none";
       if (have) {
         made.style.animation = "none";
         have.el.replaceWith(made);
@@ -710,13 +783,13 @@ function render(): void {
     clamp(have.el, item.id);
   }
   for (const [id, have] of cards) {
-    if (shown.has(id)) continue;
+    if (seen.has(id)) continue;
     have.el.remove();
     cards.delete(id);
   }
   archiveAll.hidden = !(view === "pad" && items.length > 0);
-  empty.hidden = items.length > 0;
-  if (items.length === 0) {
+  empty.hidden = all.length > 0;
+  if (all.length === 0) {
     empty.innerHTML =
       view === "pad"
         ? touch
@@ -806,6 +879,30 @@ if (vv) {
   vv.addEventListener("scroll", fit);
 }
 
-show("pad");
+/**
+ * The page arrives with the scratchpad in it (see `page` in the server). The newest thing is drawn first, alone,
+ * so that it can be read and copied at once; the rest follow a moment later.
+ */
+function start(): void {
+  let boot: { items: Item[]; partial: boolean } | null = null;
+  try {
+    boot = JSON.parse($("boot").textContent ?? "") as { items: Item[]; partial: boolean };
+  } catch {}
+  if (!boot || !Array.isArray(boot.items)) return show("pad");
+  const all = boot.items;
+  const partial = boot.partial;
+  items = all.slice(0, 1);
+  render();
+  setTimeout(() => {
+    // Nothing newer has been fetched meanwhile.
+    if (loads === 0 && view === "pad") {
+      items = all;
+      render();
+    }
+    if (partial) void load();
+  }, 0);
+}
+
+start();
 connect();
 loadRich();

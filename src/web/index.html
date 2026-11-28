@@ -15,7 +15,7 @@
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/icon.svg">
-<style>__CSS__</style>
+__PRELOAD__<style>__CSS__</style>
 <script type="module" src="/app.js?v=__V__"></script>
 </head>
 <body>
@@ -56,6 +56,7 @@
     <div class="empty" id="empty" hidden></div>
   </main>
 </div>
+<script type="application/json" id="boot">__BOOT__</script>
 <dialog class="full" id="full" aria-label="Full screen"></dialog>
 <div class="drop" id="drop" hidden><div class="drop-in">Drop to paste</div></div>
 <div class="viewer" id="viewer" hidden><img class="viewer-img" id="viewer-img" alt=""></div>

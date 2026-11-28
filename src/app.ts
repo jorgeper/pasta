@@ -6,6 +6,9 @@ import { Store, type Item } from "./store.ts";
 
 const WEB = join(import.meta.dir, "web");
 
+/** The most text the page itself carries for its first drawing; a fuller scratchpad is fetched for the rest. */
+const BOOT_MAX = 256 * 1024;
+
 /** Text larger than this is kept as a file: it is offered for download instead of being drawn in the page. */
 const TEXT_MAX = 512 * 1024;
 
@@ -90,6 +93,26 @@ export async function createApp(dataDir: string, publicUrl?: string): Promise<Ap
     return new Response(stream, {
       headers: { "content-type": "text/event-stream", "cache-control": "no-store", "x-accel-buffering": "no" },
     });
+  }
+
+  /**
+   * The page, with the scratchpad already in it: the newest thing is drawn, and can be copied, without the page
+   * asking for anything more. If the newest is a picture, the browser is told to start fetching it at once.
+   */
+  const template = assets.get("/index.html")!.body;
+  function page(): Asset {
+    const all = store.scratchpad();
+    const items: Item[] = [];
+    let weight = 0;
+    for (const item of all) {
+      weight += item.text?.length ?? 0;
+      if (items.length > 0 && weight > BOOT_MAX) break;
+      items.push(item);
+    }
+    const boot = JSON.stringify({ items, partial: items.length < all.length }).replace(/[<>&\u2028\u2029]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`);
+    const first = all[0];
+    const preload = first && first.stored === "file" && first.mime.startsWith("image/") ? `<link rel="preload" as="image" href="/api/items/${first.id}/raw">\n` : "";
+    return make(template.replace("__BOOT__", () => boot).replace("__PRELOAD__", preload), "text/html; charset=utf-8");
   }
 
   /** Takes whatever was sent and keeps it: text as text, anything else as a file. */
@@ -217,7 +240,7 @@ export async function createApp(dataDir: string, publicUrl?: string): Promise<Ap
       if (path.startsWith("/api/")) return await api(req, url, path);
 
       if (method === "GET" || method === "HEAD") {
-        if (path === "/") return asset(req, assets.get("/index.html")!, "no-cache");
+        if (path === "/") return asset(req, page(), "no-cache");
         const a = assets.get(path);
         // The script's later pieces are named by what is in them, and the first by `?v=`: both can be kept for good.
         if (a) return asset(req, a, url.searchParams.has("v") || path.startsWith("/chunk-") ? "public, max-age=31536000, immutable" : "no-cache");
