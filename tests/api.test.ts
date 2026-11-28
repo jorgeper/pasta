@@ -35,8 +35,19 @@ test("the page and its files are served", async () => {
   const js = await ask("/app.js");
   expect(js.headers.get("content-type")).toContain("javascript");
   expect((await js.text()).length).toBeGreaterThan(1000);
-  expect((await ask("/app.css")).status).toBe(200);
   expect((await ask("/icon.svg")).status).toBe(200);
+  // The page carries its own styles, and the paste box is in it, focused, before any script runs.
+  expect(html).toContain("<style>");
+  expect(html).toMatch(/<textarea id="box" rows="3" autofocus/);
+  // Unchanged is 304, and it travels compressed.
+  const etag = page.headers.get("etag")!;
+  expect((await ask("/", { headers: { "if-none-match": etag } })).status).toBe(304);
+  const packed = await app.fetch(new Request(at + "/app.js", { headers: { "accept-encoding": "gzip, br" } }));
+  expect(packed.headers.get("content-encoding")).toBe("gzip");
+  // The Markdown and code libraries are a separate piece of the script, fetched later.
+  const piece = /chunk-[a-z0-9]+\.js/.exec(await (await ask("/app.js")).text());
+  expect(piece).not.toBeNull();
+  expect((await ask(`/${piece![0]}`)).status).toBe(200);
 });
 
 test("text goes on the scratchpad, comes back raw, and is archived and restored", async () => {

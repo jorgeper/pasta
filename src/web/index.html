@@ -15,11 +15,11 @@
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/icon.svg">
-<link rel="stylesheet" href="/app.css?v=__V__">
-<script src="/app.js?v=__V__" defer></script>
+<style>__CSS__</style>
+<script type="module" src="/app.js?v=__V__"></script>
 </head>
 <body>
-<div class="app" id="app">
+<div class="app pad" id="app">
   <header class="bar">
     <div class="bar-in">
       <span class="who"><span class="dot" id="dot" title="Connecting"></span><span class="name">Pasta</span></span>
@@ -38,7 +38,7 @@
       </button>
       <input class="picker" id="picker" type="file" multiple>
       <div class="pill">
-        <textarea id="box" rows="1" placeholder="Paste or type…" aria-label="Paste or type" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea>
+        <textarea id="box" rows="3" autofocus placeholder="Paste or type…" aria-label="Paste or type" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea>
         <button class="send" id="send" type="button" title="Paste from the clipboard" aria-label="Paste from the clipboard">
           <svg class="i-paste" viewBox="0 0 24 24" width="19" height="19" aria-hidden="true"><path d="M9 4.5h6M9.5 3h5a1 1 0 0 1 1 1v1.5h-7V4a1 1 0 0 1 1-1zM8.5 4.5H7a2 2 0 0 0-2 2V19a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V6.500a2 2 0 0 0-2-2h-1.500" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
           <svg class="i-send" viewBox="0 0 24 24" width="19" height="19" aria-hidden="true"><path d="M12 19V6M6 11.500l6-6 6 6" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>

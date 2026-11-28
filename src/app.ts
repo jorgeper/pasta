@@ -1,7 +1,7 @@
 // The HTTP side: the page, the API it uses, and a few plain routes for curl and Shortcuts.
 // There is no sign-in. It listens on localhost and is reached through `tailscale serve`, so being on the tailnet
 // is the only key; see the README.
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { Store, type Item } from "./store.ts";
 
 const WEB = join(import.meta.dir, "web");
@@ -36,7 +36,9 @@ export interface App {
 
 interface Asset {
   body: string;
+  gzip: Uint8Array<ArrayBuffer>;
   type: string;
+  etag: string;
 }
 
 /**
@@ -215,9 +217,10 @@ export async function createApp(dataDir: string, publicUrl?: string): Promise<Ap
       if (path.startsWith("/api/")) return await api(req, url, path);
 
       if (method === "GET" || method === "HEAD") {
-        if (path === "/") return asset(assets.get("/index.html")!, "no-cache");
+        if (path === "/") return asset(req, assets.get("/index.html")!, "no-cache");
         const a = assets.get(path);
-        if (a) return asset(a, url.searchParams.has("v") ? "public, max-age=31536000, immutable" : "no-cache");
+        // The script's later pieces are named by what is in them, and the first by `?v=`: both can be kept for good.
+        if (a) return asset(req, a, url.searchParams.has("v") || path.startsWith("/chunk-") ? "public, max-age=31536000, immutable" : "no-cache");
         // For a terminal: `curl https://pasta…/raw` prints the newest thing on the scratchpad.
         if (path === "/raw") {
           const item = store.latest();
@@ -256,38 +259,57 @@ export async function createApp(dataDir: string, publicUrl?: string): Promise<Ap
   };
 }
 
-/** The page's files; the script is bundled from TypeScript once, at start. */
+/**
+ * The page's files, made once, at start. The page itself carries its styles, so the paste box is drawn from the
+ * first answer alone. The script is bundled from TypeScript in pieces: a small one that makes the page work, and
+ * the Markdown and code-colouring libraries, which the page fetches afterwards.
+ */
 async function buildAssets(): Promise<Map<string, Asset>> {
-  const built = await Bun.build({ entrypoints: [join(WEB, "app.ts")], target: "browser", minify: true });
+  const built = await Bun.build({ entrypoints: [join(WEB, "app.ts")], target: "browser", format: "esm", splitting: true, minify: true });
   if (!built.success) throw new AggregateError(built.logs, "the page's script did not build");
-  const js = await built.outputs[0]!.text();
+  const assets = new Map<string, Asset>();
+  const hasher = new Bun.CryptoHasher("sha1");
+  for (const out of built.outputs) {
+    const js = await out.text();
+    hasher.update(js);
+    assets.set(out.kind === "entry-point" ? "/app.js" : `/${basename(out.path)}`, make(js, "text/javascript; charset=utf-8"));
+  }
   const css = await Bun.file(join(WEB, "app.css")).text();
-  const version = Bun.hash(js + css).toString(36);
-  const html = (await Bun.file(join(WEB, "index.html")).text()).replaceAll("__V__", version);
-  return new Map<string, Asset>([
-    ["/index.html", { body: html, type: "text/html; charset=utf-8" }],
-    ["/app.js", { body: js, type: "text/javascript; charset=utf-8" }],
-    ["/app.css", { body: css, type: "text/css; charset=utf-8" }],
-    ["/icon.svg", { body: await Bun.file(join(WEB, "icon.svg")).text(), type: "image/svg+xml" }],
-    ["/manifest.webmanifest", { body: await Bun.file(join(WEB, "manifest.webmanifest")).text(), type: "application/manifest+json" }],
-  ]);
+  hasher.update(css);
+  const version = hasher.digest("hex").slice(0, 12);
+  const html = (await Bun.file(join(WEB, "index.html")).text()).replaceAll("__V__", version).replace("__CSS__", () => css);
+  assets.set("/index.html", make(html, "text/html; charset=utf-8"));
+  assets.set("/icon.svg", make(await Bun.file(join(WEB, "icon.svg")).text(), "image/svg+xml"));
+  assets.set("/manifest.webmanifest", make(await Bun.file(join(WEB, "manifest.webmanifest")).text(), "application/manifest+json"));
+  return assets;
 }
 
-function asset(a: Asset, cache: string): Response {
-  return new Response(a.body, {
-    headers: {
-      "content-type": a.type,
-      "cache-control": cache,
-      "x-content-type-options": "nosniff",
-      "referrer-policy": "no-referrer",
-      ...(a.type.startsWith("text/html")
-        ? {
-            "content-security-policy":
-              "default-src 'self'; img-src 'self' blob: data:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'",
-          }
-        : {}),
-    },
+function make(body: string, type: string): Asset {
+  return { body, gzip: Bun.gzipSync(body), type, etag: `"${Bun.hash(body).toString(36)}"` };
+}
+
+/** A file of the page: unchanged since last time is answered with 304, and it travels compressed. */
+function asset(req: Request, a: Asset, cache: string): Response {
+  const headers = new Headers({
+    "content-type": a.type,
+    "cache-control": cache,
+    etag: a.etag,
+    vary: "accept-encoding",
+    "x-content-type-options": "nosniff",
+    "referrer-policy": "no-referrer",
   });
+  if (a.type.startsWith("text/html")) {
+    headers.set(
+      "content-security-policy",
+      "default-src 'self'; img-src 'self' blob: data:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'",
+    );
+  }
+  if (req.headers.get("if-none-match") === a.etag) return new Response(null, { status: 304, headers });
+  if (/\bgzip\b/.test(req.headers.get("accept-encoding") ?? "")) {
+    headers.set("content-encoding", "gzip");
+    return new Response(a.gzip, { headers });
+  }
+  return new Response(a.body, { headers });
 }
 
 function json(body: unknown, status = 200): Response {

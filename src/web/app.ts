@@ -1,8 +1,5 @@
 // The page. Two views of the same list of things, newest first: the scratchpad and the
 // archive. Pasting anywhere adds a thing; every thing has Copy as its first button.
-import DOMPurify from "dompurify";
-import hljs from "highlight.js/lib/common";
-import { marked } from "marked";
 import { detect, URL_ANY, type Kind } from "../detect.ts";
 
 interface Item {
@@ -378,37 +375,20 @@ function linkified(text: string): HTMLElement {
   return out;
 }
 
-function highlighted(text: string, lang?: string): { html: string; lang?: string } {
-  try {
-    if (lang && hljs.getLanguage(lang)) return { html: hljs.highlight(text, { language: lang }).value, lang };
-    // Guessing the language of a long text is slow, and a guess from its start is as good.
-    const guess = hljs.highlightAuto(text.slice(0, 20_000));
-    if (guess.language && text.length <= 20_000) return { html: guess.value, lang: guess.language };
-    if (guess.language) return { html: hljs.highlight(text, { language: guess.language }).value, lang: guess.language };
-  } catch {}
-  return { html: escapeHtml(text) };
-}
-
-function escapeHtml(text: string): string {
-  return text.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
-}
-
-marked.use({
-  gfm: true,
-  breaks: true,
-  renderer: {
-    code({ text, lang }) {
-      const name = (lang ?? "").trim().split(/\s+/)[0];
-      return `<pre><code>${highlighted(text, name || undefined).html}</code></pre>`;
+/**
+ * What draws Markdown and colours code. It is most of the page's weight, so it is fetched after the paste box
+ * works and the list is shown; until it arrives, Markdown and code are shown as their plain text.
+ */
+let rich: typeof import("./render.ts") | null = null;
+function loadRich(): void {
+  import("./render.ts").then(
+    (loaded) => {
+      rich = loaded;
+      render();
     },
-  },
-});
-DOMPurify.addHook("afterSanitizeAttributes", (node) => {
-  if (node instanceof HTMLAnchorElement) {
-    node.target = "_blank";
-    node.rel = "noopener noreferrer";
-  }
-});
+    () => setTimeout(loadRich, 3000),
+  );
+}
 
 function preview(item: Item, kind: Kind, lang: string | undefined): { node: HTMLElement; lang?: string } {
   const text = item.text ?? "";
@@ -427,18 +407,20 @@ function preview(item: Item, kind: Kind, lang: string | undefined): { node: HTML
     return { node: box };
   }
   if (kind === "markdown") {
+    if (!rich) return { node: el("div", "plain", text) };
     const box = el("div", "md");
-    box.innerHTML = DOMPurify.sanitize(marked.parse(text, { async: false }), { FORBID_TAGS: ["style", "form", "input", "button"] });
+    box.innerHTML = rich.markdown(text);
     return { node: box };
   }
   if (kind === "code") {
     const shown = lang === "json" ? pretty(text) : text;
-    const done = highlighted(shown, lang);
     const pre = el("pre", "codebox");
     const code = el("code", "hljs");
-    code.innerHTML = done.html;
+    const done = rich?.highlighted(shown, lang);
+    if (done) code.innerHTML = done.html;
+    else code.textContent = shown;
     pre.append(code);
-    return { node: pre, lang: done.lang };
+    return { node: pre, lang: done?.lang ?? lang };
   }
   return { node: linkified(text) };
 }
@@ -556,7 +538,7 @@ function drawFull(): void {
     return;
   }
   const old = full.querySelector<HTMLElement>(".full-body");
-  const sig = `${item.show}|${rawIds.has(item.id)}`;
+  const sig = `${item.show}|${rawIds.has(item.id)}|${rich !== null}`;
   if (old && full.dataset.sig === sig && full.dataset.id === item.id) return;
   // Preview and Raw of one thing: stay where it was scrolled to.
   const keep = old && full.dataset.id === item.id ? [old.scrollTop, old.scrollLeft] : [0, 0];
@@ -711,7 +693,7 @@ function render(): void {
   let before: Element | null = null;
   for (const item of items) {
     shown.add(item.id);
-    const sig = `${item.show}|${item.archived}|${rawIds.has(item.id)}`;
+    const sig = `${item.show}|${item.archived}|${rawIds.has(item.id)}|${rich !== null}`;
     let have = cards.get(item.id);
     if (!have || have.sig !== sig) {
       const made = card(item);
@@ -826,3 +808,4 @@ if (vv) {
 
 show("pad");
 connect();
+loadRich();

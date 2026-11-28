@@ -725,7 +725,9 @@ select.kind {
   margin: 0 auto;
 }
 
+/* Beside the first line of the paste box, which is several lines tall. */
 .add {
+  align-self: flex-start;
   flex: none;
   display: grid;
   place-items: center;
