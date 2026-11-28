@@ -1,22 +1,39 @@
 # pasta
 
-A scratchpad shared by your own devices over Tailscale. Paste text, an image or a file on one device and it is
-there on the others. No accounts: being on your tailnet is the only key.
+A scratchpad for your own devices, served over [Tailscale](https://tailscale.com). Paste text, an image or a
+file on your laptop and copy it on your phone, or the other way round. No accounts and no cloud: it runs on a
+machine of yours, and being on your tailnet is the only key.
 
-- **Scratchpad**: a stack of pasted things, newest at the bottom next to an always-empty paste box.
-- **Copy, Download, Archive, Delete** on each thing. Archiving takes it off the scratchpad; the archive is
-  searchable and anything in it can be restored.
-- **Preview or Raw**: links, Markdown and code are detected and shown drawn; a switch shows the raw text. The
-  detection is a guess, so the type chip on each card lets you change it.
-- **Live**: every open page updates as soon as anything changes.
+It exists to replace emailing things to yourself.
+
+<p>
+  <img src="docs/screenshot.png" alt="The scratchpad on a laptop: a paste box, then a code snippet, a Markdown note and a link, each with Copy, Download and Archive" width="68%">
+  <img src="docs/phone.png" alt="The same scratchpad on a phone" width="26%" align="top">
+</p>
+
+## What it does
+
+- **One page, two jobs.** An empty paste box at the top, focused when the page opens, and the newest thing you
+  pasted right under it. Both are on screen from the page's first response.
+- **Anything goes in.** Text, images and files: `⌘V` anywhere on the page, drag and drop, the file picker, or
+  `curl`.
+- **Copy first.** Every item's first button is Copy. Text is copied as text, pictures as pictures, and other
+  files as a link. `⌘C` with nothing selected copies the newest item.
+- **Preview or raw.** Links, Markdown and code are detected and drawn (code is coloured); a switch shows the raw
+  text. Detection is a guess, so the type chip on each item lets you correct it.
+- **Full screen.** Any text item opens over the whole screen, scrolling both ways.
+- **Archive.** Archiving takes an item off the scratchpad and keeps it. The archive is searchable and items can
+  be restored. Delete removes an item for good.
+- **Live.** Every open page updates the moment something changes on another device.
+- **Fast on a slow link.** What you send appears at once and can be copied before the server has answered.
 
 ## Using it
 
 | | Laptop | Phone |
 |---|---|---|
-| Paste | `⌘V` anywhere on the page, or drop a file on it | the blue button, then Safari's own "Paste" bubble |
-| Copy the newest thing | `⌘C` with nothing selected | **Copy** on the card |
-| Type something | type in the box, `Return` | type in the box, the blue button |
+| Paste | `⌘V` anywhere, or drop a file on the page | the blue button, then the browser's own "Paste" bubble |
+| Copy the newest item | `⌘C` with nothing selected | **Copy** on the item |
+| Type something | type in the box, `Return` (`Shift`+`Return` for a new line) | type in the box, the blue button |
 | Add a photo or file | `+` | `+` |
 
 From a terminal:
@@ -24,32 +41,34 @@ From a terminal:
 ```sh
 echo hello | curl --data-binary @- https://pasta.<tailnet>.ts.net/    # add text
 curl -T photo.jpg https://pasta.<tailnet>.ts.net/                     # add a file
-curl https://pasta.<tailnet>.ts.net/raw                               # print the newest thing
+curl https://pasta.<tailnet>.ts.net/raw                               # print the newest item
 ```
 
 ### iPhone shortcuts
 
-iOS does not let a web page appear in the share sheet, but a Shortcut can. In the Shortcuts app:
+iOS does not let a web page appear in the share sheet, but a Shortcut can. These recipes follow from the API and
+have not been tried on a phone yet. In the Shortcuts app:
 
 - **Send to Pasta** (share sheet): turn on *Show in Share Sheet*, then one action, *Get Contents of URL*:
   URL `https://pasta.<tailnet>.ts.net/api/items`, Method `POST`, Request Body `File`, File `Shortcut Input`.
 - **Clipboard to Pasta**: *Get Clipboard*, then the same action with File set to `Clipboard`.
 - **Pasta to clipboard**: *Get Contents of URL* `https://pasta.<tailnet>.ts.net/raw`, then *Copy to Clipboard*.
 
-The last two work well on the Action Button or as home screen icons. The page itself can also be put on the home
-screen (Share, *Add to Home Screen*).
+The page can also be put on the home screen (Share, *Add to Home Screen*).
 
-## Running it
+## Try it
 
 Needs [Bun](https://bun.sh).
 
 ```sh
+git clone https://github.com/jorgeper/pasta && cd pasta
 bun install
 bun start        # http://127.0.0.1:7278
-bun test
 ```
 
-Settings, from the environment:
+`bun test` runs the tests and `bun run typecheck` checks the types.
+
+Settings come from the environment:
 
 | | default | |
 |---|---|---|
@@ -59,28 +78,39 @@ Settings, from the environment:
 | `PASTA_URL` | none | the full HTTPS address; with it, any other name or plain HTTP is redirected there |
 | `PASTA_HOST` | `127.0.0.1` | leave it; Tailscale publishes the port |
 
-## Putting it on a server, at `pasta.<tailnet>.ts.net`
+## Putting it on your tailnet
 
-A Tailscale address is a machine's name, so for pasta to have its own, it gets its own small Tailscale node:
-a second `tailscaled` that runs as your user, without root, next to the machine's.
+Pasta listens on localhost only. Tailscale gives it an HTTPS address that only your devices can reach. HTTPS
+matters: browsers let a page read and write the clipboard only on a secure address. Your tailnet needs MagicDNS
+and HTTPS certificates turned on (DNS, in the admin console).
+
+### At its own name: `https://pasta.<tailnet>.ts.net`
+
+A Tailscale address is a machine's name, so for pasta to have its own, it gets its own small Tailscale node: a
+second `tailscaled` that runs as an ordinary user, without root, next to the machine's own. On a Linux server:
 
 ```sh
-git clone <this repo> ~/pasta && cd ~/pasta
+git clone https://github.com/jorgeper/pasta ~/pasta && cd ~/pasta
 scripts/install.sh
 ```
 
-The script installs two systemd user services and prints the two `tailscale` commands that log the new node in
-as `pasta` and publish the port over HTTPS. HTTPS matters: browsers only let a page read and write the
-clipboard on a secure address. It needs HTTPS certificates turned on for the tailnet (DNS, in the admin console).
+The script installs two systemd user services (the app, and the node) and prints the `tailscale` commands that
+log the node in as `pasta` and publish the port. To update later: `git pull && scripts/install.sh`.
 
-Typing just `pasta/` in a browser works too: the node also answers plain HTTP under its short name, and the app
-sends that on to the full HTTPS address (`PASTA_URL`, which the script fills in once the node is logged in).
+Running it as a user of its own is worth the few minutes: pasta takes uploads from anything on the tailnet, and
+a separate user keeps it away from your keys and other services.
 
-To update: `git pull && scripts/install.sh`. When pasta runs under its own user on the machine you develop on,
-`scripts/deploy.sh` sends a commit across and restarts it; its one-time setup is in `.claude/skills/deploy/SKILL.md`.
+### Under the machine's name
 
-If you would rather not add a node, publish it under the machine's own name instead:
-`tailscale serve --bg --https=8443 7278`, at `https://<machine>.<tailnet>.ts.net:8443`.
+If you would rather not add a node:
+
+```sh
+tailscale serve --bg --https=8443 7278     # https://<machine>.<tailnet>.ts.net:8443
+```
+
+### A shorter name
+
+[golink](https://github.com/tailscale/golink) gives a tailnet short links, so `go/pasta` can lead here.
 
 ## What to know
 
@@ -88,6 +118,45 @@ If you would rather not add a node, publish it under the machine's own name inst
   a Tailscale access rule on the `pasta` node if you need to. Requests that come through Tailscale Funnel (the
   public internet) are refused.
 - **Archive keeps, Delete removes.** A password you pasted stays in the archive until you delete it.
-- Pasted HTML is never run: raw files are served sandboxed, Markdown is sanitised, and other sites open in the
-  same browser cannot write here.
-- Back up `PASTA_DATA` if the archive matters to you.
+- **Pasted HTML is never run.** Raw files are served sandboxed, Markdown is sanitised, and other sites open in
+  the same browser cannot write here.
+- **Back up `PASTA_DATA`** if the archive matters to you.
+- **Tailscale device keys expire** unless you turn expiry off for the `pasta` node in the admin console.
+
+## How it is built
+
+Bun and TypeScript, with three dependencies, all for drawing previews in the browser
+([marked](https://github.com/markedjs/marked), [DOMPurify](https://github.com/cure53/DOMPurify),
+[highlight.js](https://highlightjs.org)).
+
+| | |
+|---|---|
+| `src/main.ts` | starts the server from the environment |
+| `src/app.ts` | the HTTP side: the page, the API, the routes for `curl` |
+| `src/store.ts` | SQLite for items and text, one file on disk per upload |
+| `src/detect.ts` | guesses whether text is a link, Markdown, code or plain words |
+| `src/web/` | the page: `index.html`, `app.css`, `app.ts`, and `render.ts` for Markdown and code |
+| `scripts/` | `install.sh` for a server; `deploy.sh` and its receiver for the setup described below |
+
+The page is made to be usable from its first response. It carries its own styles and the scratchpad's contents,
+so the paste box and the newest item need nothing more. The script comes in two pieces: a small one that makes
+the page work, and the Markdown and code-colouring libraries, fetched afterwards.
+
+### The API
+
+| | |
+|---|---|
+| `GET /api/items` | the scratchpad, newest first; `?archived=1&q=words` for the archive |
+| `POST /api/items` | add: a text body, any other body as a file (`?name=`), or a multipart form |
+| `GET /api/items/:id/raw` | the item itself; `?download` to save it |
+| `POST /api/items/:id/archive`, `/restore` | move it between the scratchpad and the archive |
+| `PATCH /api/items/:id` | `{"show": "code"}` to say what it is; `null` to go back to the guess |
+| `DELETE /api/items/:id` | remove it for good |
+| `POST /api/archive-all` | archive the whole scratchpad |
+| `GET /api/events` | a stream that says when anything changed |
+
+### Deploying from the machine you develop on
+
+When pasta runs under its own user on the same machine as your checkout, `scripts/deploy.sh` sends a commit
+across and restarts it. Its one-time setup, and a [Claude Code](https://claude.com/claude-code) skill that
+runs it when asked to "deploy from main", are in `.claude/skills/deploy/SKILL.md`.
