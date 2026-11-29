@@ -158,7 +158,7 @@ export async function createApp(dataDir: string, publicUrl?: string, linkBase?: 
     const first = all[0];
     const preload = first && first.stored === "file" && first.mime.startsWith("image/") ? `<link rel="preload" as="image" href="/api/items/${first.id}/raw">\n` : "";
     // The name in the top bar. For a person with a login it is also the switch between their own and the common one.
-    const dot = '<span class="dot" id="dot" title="Connecting"></span>';
+    const dot = liveMark(false);
     const common = owner === COMMON;
     const top = me.login
       ? `<a class="who switch" href="${common ? "/" : "/all"}" title="${common ? "Everyone's scratchpad. Switch to yours" : "Your scratchpad. Switch to everyone's"}">${dot}<span class="name">${common ? "Everyone" : "Mine"}</span>${SWAP}</a>`
@@ -179,7 +179,7 @@ export async function createApp(dataDir: string, publicUrl?: string, linkBase?: 
       .replace('class="app pad"', 'class="app pad shared"')
       .replace("__BOOT__", () => boot)
       .replace("__PRELOAD__", preload)
-      .replace("__WHO__", '<a class="who" href="/"><span class="dot on" id="dot"></span><span class="name">Pasta</span></a>')
+      .replace("__WHO__", `<a class="who" href="/">${liveMark(true)}<span class="name">Pasta</span></a>`)
       .replace("__TITLE__", () => escapeHtml(`${item.name ?? item.slug} · Pasta`));
     return make(html, "text/html; charset=utf-8");
   }
@@ -475,6 +475,30 @@ function asset(req: Request, a: Asset, cache: string): Response {
     return new Response(a.gzip, { headers });
   }
   return new Response(a.body, { headers });
+}
+
+/**
+ * The light beside the name: the clipboard from the icon. Each noodle is a strand two humps longer than the line,
+ * slid along under a rounded window so that it seems to ripple in place (see `.wave` in app.css).
+ */
+function liveMark(on: boolean): string {
+  const noodles = [
+    [229, 144],
+    [283, 144],
+    [337, 72],
+  ]
+    .map(([y, len], i) => {
+      // Starts two humps (144) before the line, so that it covers the window wherever the slide has it.
+      let d = `M40 ${y}q18-18 36 0`;
+      for (let k = 1; k < (len! + 180) / 36; k++) d += "t36 0";
+      return `<clipPath id="noodle${i}"><rect x="172" y="${y! - 24}" width="${len! + 24}" height="48" rx="22"/></clipPath><g clip-path="url(#noodle${i})"><path class="wave" d="${d}"/></g>`;
+    })
+    .join("");
+  return (
+    `<span class="dot${on ? " on" : ""}" id="dot" title="${on ? "Connected" : "Connecting"}"><svg class="mark" viewBox="128 88 256 340" aria-hidden="true"><g class="mark-all">` +
+    `<rect class="board" x="136" y="124" width="240" height="296" rx="44"/><rect x="200" y="96" width="112" height="64" rx="24" fill="#6a8cba"/>` +
+    `${noodles}<circle class="sauce" cx="318" cy="340" r="16" fill="#e24a33"/></g></svg></span>`
+  );
 }
 
 /** Data for the page, safe to put inside its `<script>`. */

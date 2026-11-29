@@ -67,7 +67,17 @@ async function call<T>(path: string, init?: RequestInit): Promise<T> {
   return (await res.json()) as T;
 }
 
-async function load(): Promise<void> {
+/** The light beside the name hops: something arrived from another device. */
+function arrived(): void {
+  const dot = $("dot");
+  dot.classList.remove("arrive");
+  void dot.offsetWidth;
+  dot.classList.add("arrive");
+  window.setTimeout(() => dot.classList.remove("arrive"), 700);
+}
+
+/** `told`: the server said something changed, so what is new came from elsewhere. */
+async function load(told = false): Promise<void> {
   if (shared) return;
   const mine = ++loads;
   const wanted = view;
@@ -82,6 +92,9 @@ async function load(): Promise<void> {
     const got = await call<{ items: Item[] }>(`/api/items${q}`);
     clearTimeout(slow);
     if (mine !== loads || wanted !== view) return;
+    // What this page sent itself is already shown, or still on its way: only what came from elsewhere is news.
+    const had = new Set(items.map((i) => i.id));
+    if (told && view === "pad" && working === 0 && got.items.some((i) => !had.has(i.id))) arrived();
     items = got.items;
     render();
   } catch (err) {
@@ -96,7 +109,7 @@ function connect(): void {
     online(true);
     void load();
   };
-  source.addEventListener("change", () => void load());
+  source.addEventListener("change", () => void load(true));
   source.onerror = () => online(false);
 }
 
