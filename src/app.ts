@@ -18,7 +18,7 @@ const INLINE = /^(image\/(png|jpeg|gif|webp|avif|svg\+xml|heic|heif|bmp)|applica
 /** A link's name: lowercase words and digits joined by single dashes. */
 const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 /** Names the site already uses at its top level. */
-const RESERVED = new Set(["all", "raw", "api", "index", "app", "icon", "manifest"]);
+const RESERVED = new Set(["all", "raw", "api", "index", "app", "icon", "manifest", "apple-touch-icon"]);
 
 /** What unnamed things' links are called. */
 export const SHAPES = [
@@ -59,7 +59,7 @@ interface Who {
 }
 
 interface Asset {
-  body: string;
+  body: string | Uint8Array<ArrayBuffer>;
   gzip: Uint8Array<ArrayBuffer>;
   type: string;
   etag: string;
@@ -144,7 +144,7 @@ export async function createApp(dataDir: string, publicUrl?: string, linkBase?: 
    * The page, with the scratchpad already in it: the newest thing is drawn, and can be copied, without the page
    * asking for anything more. If the newest is a picture, the browser is told to start fetching it at once.
    */
-  const template = assets.get("/index.html")!.body;
+  const template = assets.get("/index.html")!.body as string;
   function page(me: Who, owner: string): Asset {
     const all = store.scratchpad(owner);
     const items: Item[] = [];
@@ -445,11 +445,13 @@ async function buildAssets(): Promise<Map<string, Asset>> {
   const html = (await Bun.file(join(WEB, "index.html")).text()).replaceAll("__V__", version).replace("__CSS__", () => css);
   assets.set("/index.html", make(html, "text/html; charset=utf-8"));
   assets.set("/icon.svg", make(await Bun.file(join(WEB, "icon.svg")).text(), "image/svg+xml"));
+  // An iPhone's home screen cannot draw an SVG: it wants a square PNG, and rounds the corners itself.
+  assets.set("/apple-touch-icon.png", make(await Bun.file(join(WEB, "apple-touch-icon.png")).bytes(), "image/png"));
   assets.set("/manifest.webmanifest", make(await Bun.file(join(WEB, "manifest.webmanifest")).text(), "application/manifest+json"));
   return assets;
 }
 
-function make(body: string, type: string): Asset {
+function make(body: string | Uint8Array<ArrayBuffer>, type: string): Asset {
   return { body, gzip: Bun.gzipSync(body), type, etag: `"${Bun.hash(body).toString(36)}"` };
 }
 

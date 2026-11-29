@@ -36,6 +36,7 @@ test("the page and its files are served", async () => {
   expect(js.headers.get("content-type")).toContain("javascript");
   expect((await js.text()).length).toBeGreaterThan(1000);
   expect((await ask("/icon.svg")).status).toBe(200);
+  expect((await ask("/apple-touch-icon.png")).headers.get("content-type")).toBe("image/png");
   // The page carries its own styles, and the paste box is in it, focused, before any script runs.
   expect(html).toContain("<style>");
   expect(html).toMatch(/<textarea id="box" rows="3" autofocus/);
