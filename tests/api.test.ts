@@ -161,7 +161,7 @@ test("with its full address known, any other name or plain HTTP is sent on to it
 test("the page arrives with the scratchpad in it, newest first", async () => {
   await ask("/api/archive-all", { method: "POST" });
   const boot = async () => JSON.parse(/<script type="application\/json" id="boot">(.*?)<\/script>/s.exec(await (await ask("/")).text())![1]!);
-  expect(await boot()).toEqual({ items: [], partial: false, space: "all", me: null });
+  expect(await boot()).toEqual({ items: [], partial: false, space: "all", me: null, link: null });
 
   await ask("/api/items", { method: "POST", headers: { "content-type": "text/plain" }, body: "older" });
   await ask("/api/items", { method: "POST", headers: { "content-type": "text/plain" }, body: "</script><script>alert(1)</script> & newer" });
@@ -281,4 +281,65 @@ test("what was pasted before there were private scratchpads goes to the first pe
 
 test("nothing sent is refused", async () => {
   expect((await ask("/api/items", { method: "POST", body: "" })).status).toBe(400);
+});
+
+test("a thing on Everyone's scratchpad given a link can be seen by anyone at /<slug>", async () => {
+  const dir5 = mkdtempSync(join(tmpdir(), "pasta-test-"));
+  const three = await createApp(dir5, undefined, "go/pasta/");
+  const as = (login: string | null, path: string, init: RequestInit = {}) =>
+    three.fetch(new Request(at + path, { ...init, headers: { ...(init.headers as Record<string, string>), ...(login ? { "tailscale-user-login": login } : {}) } }));
+  const add = async (body: string, name = "", space = "all") =>
+    ((await (await as("ana@example.com", `/api/items?space=${space}${name ? `&name=${name}` : ""}`, { method: "POST", headers: { "content-type": "text/plain" }, body })).json()) as any).items[0].id as string;
+  const link = async (id: string, slug: unknown, login = "ana@example.com") =>
+    as(login, `/api/items/${id}`, { method: "PATCH", body: JSON.stringify({ slug }) });
+
+  const notes = await add("# Notes for Tuesday's meeting!\n\n- one\n- two");
+  const again = await add("Notes for Tuesday's meeting!");
+  const url = await add("https://www.example.com/some/Thing?x=1");
+  const file = await add("x", "Report Q3.txt");
+
+  // A name is made from the thing itself, and kept apart from any other's.
+  expect(((await (await link(notes, true)).json()) as any).item.slug).toBe("notes-for-tuesday-s-meeting");
+  expect(((await (await link(again, true)).json()) as any).item.slug).toBe("notes-for-tuesday-s-meeting-2");
+  expect(((await (await link(url, true)).json()) as any).item.slug).toBe("example-com-some-thing");
+  expect(((await (await link(file, true)).json()) as any).item.slug).toBe("report-q3");
+  // Asking again keeps the name it has.
+  expect(((await (await link(notes, true)).json()) as any).item.slug).toBe("notes-for-tuesday-s-meeting");
+
+  // A chosen name is made kebab-case; one already used, or used by pasta, is refused.
+  expect(((await (await link(again, "Standup Notes")).json()) as any).item.slug).toBe("standup-notes");
+  expect((await link(file, "standup-notes")).status).toBe(409);
+  expect((await link(file, "all")).status).toBe(400);
+  expect((await link(file, "!!!")).status).toBe(400);
+  // What is on a person's own scratchpad cannot be shared, and another person's is not there at all.
+  const secret = await add("ana's secret", "", "mine");
+  expect((await link(secret, true)).status).toBe(400);
+  expect((await link(secret, "mine-now", "ben@example.com")).status).toBe(404);
+
+  // Anyone, with a login or without, can see it through its link.
+  const page = await as("ben@example.com", "/notes-for-tuesday-s-meeting", { headers: { accept: "text/html" } });
+  expect(page.status).toBe(200);
+  const html = await page.text();
+  expect(html).toContain('class="app pad shared"');
+  expect(html).toContain("Notes for Tuesday");
+  expect(html).toContain('"link":"go/pasta"');
+  // A terminal gets the thing itself, and so does /raw.
+  expect(await (await as(null, "/notes-for-tuesday-s-meeting")).text()).toStartWith("# Notes");
+  expect(await (await as(null, "/Standup-Notes/raw")).text()).toBe("Notes for Tuesday's meeting!");
+  expect((await as(null, "/report-q3/raw?download")).headers.get("content-disposition")).toContain("attachment");
+  expect((await as(null, "/nothing-here")).status).toBe(404);
+
+  // Moved to a person's own scratchpad, a thing loses its link.
+  await as("ana@example.com", `/api/items/${file}`, { method: "PATCH", body: JSON.stringify({ space: "mine" }) });
+  expect((await as(null, "/report-q3")).status).toBe(404);
+  expect(((await (await as("ana@example.com", `/api/items/${file}`)).json()) as any).item.slug).toBeNull();
+
+  // An archived thing keeps its link; taking the link away ends it.
+  await as("ana@example.com", `/api/items/${notes}/archive`, { method: "POST" });
+  expect((await as(null, "/notes-for-tuesday-s-meeting")).status).toBe(200);
+  await link(notes, null);
+  expect((await as(null, "/notes-for-tuesday-s-meeting")).status).toBe(404);
+
+  three.close();
+  rmSync(dir5, { recursive: true, force: true });
 });

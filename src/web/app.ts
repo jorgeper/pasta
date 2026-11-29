@@ -14,6 +14,8 @@ interface Item {
   show: string | null;
   /** A person's login, or "" for the scratchpad everybody shares. */
   owner: string;
+  /** Its link's name, `/<slug>`, or null while it has none. */
+  slug: string | null;
 }
 
 type View = "pad" | "archive";
@@ -43,6 +45,10 @@ let space: "mine" | "all" = location.pathname.startsWith("/all") ? "all" : "mine
 /** Whether the server knows who this is. Without that there is only the common scratchpad. */
 let known = false;
 let items: Item[] = [];
+/** This page is one linked thing someone shared, shown read-only, not a scratchpad. */
+const shared = app.classList.contains("shared");
+/** What a shared link starts with: `go/pasta`, say, or this page's own address. */
+let linkBase = location.origin;
 /** Which things are shown raw; the rest are shown as a preview when there is one. */
 const rawIds = new Set<string>();
 const openIds = new Set<string>();
@@ -62,6 +68,7 @@ async function call<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 async function load(): Promise<void> {
+  if (shared) return;
   const mine = ++loads;
   const wanted = view;
   const q = `?space=${space}${view === "archive" ? `&archived=1&q=${encodeURIComponent(search.value.trim())}` : ""}`;
@@ -117,7 +124,7 @@ function busy(change: number): void {
 }
 
 async function addText(text: string): Promise<void> {
-  if (!text.trim()) return;
+  if (shared || !text.trim()) return;
   if (view !== "pad") show("pad");
   const temp: Item = {
     id: `sending-${++sendingCount}`,
@@ -130,6 +137,7 @@ async function addText(text: string): Promise<void> {
     text,
     show: null,
     owner: "",
+    slug: null,
   };
   sending.unshift(temp);
   render();
@@ -156,6 +164,7 @@ async function addText(text: string): Promise<void> {
 }
 
 async function addFiles(files: Iterable<File | Blob>): Promise<void> {
+  if (shared) return;
   busy(1);
   try {
     for (const file of files) {
@@ -352,6 +361,57 @@ async function copyItem(item: Item): Promise<string> {
   return "Link copied";
 }
 
+function copyPlain(text: string): Promise<void> {
+  if (navigator.clipboard?.writeText) return navigator.clipboard.writeText(text);
+  return copyTextOld(text) ? Promise.resolve() : Promise.reject(new Error("this browser would not copy"));
+}
+
+function shareUrl(item: Item): string {
+  return `${linkBase}/${item.slug}`;
+}
+
+/**
+ * Gives a thing a link, if it has none, and copies the link. Safari only copies in the press itself, so the
+ * clipboard is handed the words to come before the server has said what they are.
+ */
+function share(button: HTMLButtonElement, item: Item): void {
+  const made = item.slug
+    ? Promise.resolve(item)
+    : call<{ item: Item }>(`/api/items/${item.id}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ slug: true }) }).then((r) => r.item);
+  const url = made.then(shareUrl);
+  const copied =
+    !item.slug && typeof ClipboardItem !== "undefined" && navigator.clipboard?.write
+      ? navigator.clipboard.write([new ClipboardItem({ "text/plain": url.then((u) => new Blob([u], { type: "text/plain" })) })])
+      : url.then(copyPlain);
+  made.then((got) => {
+    item.slug = got.slug;
+    render();
+  }, () => {});
+  Promise.all([url, copied]).then(
+    ([u]) => {
+      toast(`Copied ${u}`);
+      button.classList.add("done");
+      setTimeout(() => button.classList.remove("done"), 1200);
+    },
+    (err) => toast(`Not shared: ${message(err)}`, true),
+  );
+}
+
+/** A new name for a thing's link, or none at all. */
+function renameLink(item: Item): void {
+  const wanted = prompt("Link name, in words joined by dashes. Leave it empty to take the link away.", item.slug ?? "");
+  if (wanted === null || wanted.trim() === item.slug) return;
+  call<{ item: Item }>(`/api/items/${item.id}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ slug: wanted.trim() || null }) }).then(
+    (r) => {
+      item.slug = r.item.slug;
+      render();
+      if (item.slug) void copyPlain(shareUrl(item)).then(() => toast(`Copied ${shareUrl(item)}`), () => toast(`Renamed to ${shareUrl(item)}`));
+      else toast("Link taken away");
+    },
+    (err) => toast(message(err), true),
+  );
+}
+
 function copyWith(button: HTMLButtonElement, item: Item): void {
   const words = button.textContent;
   copyItem(item).then(
@@ -390,6 +450,8 @@ document.addEventListener("keydown", (e) => {
 // ---------- drawing
 
 function rawUrl(item: Item): string {
+  // Someone else's thing, seen through its link, is fetched through the link too.
+  if (shared && item.slug) return `/${item.slug}/raw`;
   return `/api/items/${item.id}/raw`;
 }
 
@@ -674,6 +736,8 @@ function card(item: Item): HTMLElement {
       rawIds.delete(item.id);
       item.show = show;
       render();
+      // On a shared page the choice is the viewer's own, for now; the thing itself is not theirs to change.
+      if (shared) return;
       void call(`/api/items/${item.id}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ show }) }).catch(
         (err) => toast(message(err), true),
       );
@@ -706,6 +770,25 @@ function card(item: Item): HTMLElement {
   download.href = `${rawUrl(item)}?download`;
   download.download = "";
   acts.append(copy, download);
+  if (shared) {
+    root.append(head, body, acts);
+    root.dataset.id = item.id;
+    return root;
+  }
+  // Only what is on everybody's scratchpad can be shared.
+  if (space === "all") {
+    const shareButton = act("Share", "share", (b) => share(b, item));
+    shareButton.title = item.slug ? `Copy ${shareUrl(item)}` : "Make a link to this and copy it";
+    acts.append(shareButton);
+  }
+  if (item.slug && space === "all") {
+    // The link it has: a press renames it or takes it away.
+    const chip = el("button", "slug", `/${item.slug}`);
+    chip.type = "button";
+    chip.title = "Rename the link, or take it away";
+    chip.addEventListener("click", () => renameLink(item));
+    head.querySelector(".when")?.after(chip);
+  }
   if (item.archived === null) {
     acts.append(
       act("Archive", "", () => {
@@ -793,7 +876,7 @@ function render(): void {
   const all = shown();
   for (const item of all) {
     seen.add(item.id);
-    const sig = `${item.show}|${item.archived}|${rawIds.has(item.id)}|${rich !== null}`;
+    const sig = `${item.show}|${item.archived}|${item.slug}|${rawIds.has(item.id)}|${rich !== null}`;
     let have = cards.get(item.id);
     if (!have || have.sig !== sig) {
       const made = card(item);
@@ -912,12 +995,13 @@ if (vv) {
  * so that it can be read and copied at once; the rest follow a moment later.
  */
 function start(): void {
-  type Boot = { items: Item[]; partial: boolean; space?: "mine" | "all"; me?: unknown };
+  type Boot = { items: Item[]; partial: boolean; space?: "mine" | "all"; me?: unknown; link?: string | null };
   let boot = null as Boot | null;
   try {
     boot = JSON.parse($("boot").textContent ?? "") as Boot;
   } catch {}
   if (boot?.space) space = boot.space;
+  if (boot?.link) linkBase = boot.link;
   known = Boolean(boot?.me);
   if (!boot || !Array.isArray(boot.items)) return show("pad");
   const all = boot.items;
@@ -935,5 +1019,5 @@ function start(): void {
 }
 
 start();
-connect();
+if (!shared) connect();
 loadRich();

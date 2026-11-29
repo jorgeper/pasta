@@ -2,7 +2,7 @@
 // There is no sign-in. It listens on localhost and is reached through `tailscale serve`, so being on the tailnet
 // is the only key; see the README.
 import { basename, join } from "node:path";
-import { COMMON, Store, type Item } from "./store.ts";
+import { COMMON, SLUG_MAX, Store, type Item } from "./store.ts";
 
 const WEB = join(import.meta.dir, "web");
 
@@ -14,6 +14,11 @@ const TEXT_MAX = 512 * 1024;
 
 /** Types a browser may show in place when a raw link is opened; anything else is downloaded. */
 const INLINE = /^(image\/(png|jpeg|gif|webp|avif|svg\+xml|heic|heif|bmp)|application\/pdf|text\/plain|video\/(mp4|webm|quicktime)|audio\/(mpeg|mp4|ogg|wav|webm))$/;
+
+/** A link's name: lowercase words and digits joined by single dashes. */
+const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+/** Names the site already uses at its top level. */
+const RESERVED = new Set(["all", "raw", "api", "index", "app", "icon", "manifest"]);
 
 const EXT: Record<string, string> = {
   "image/png": "png",
@@ -56,8 +61,12 @@ interface Asset {
  * `publicUrl` is the full HTTPS address the page is served at. With it, a request that arrives under any other
  * name (the short `http://pasta/`) or over plain HTTP is sent on to it: browsers only let a page use the
  * clipboard over HTTPS, and the certificate is for the full name.
+ *
+ * `linkBase` is what a shared link starts with, such as `go/pasta` when a golink leads here; without it, links
+ * start with the page's own address.
  */
-export async function createApp(dataDir: string, publicUrl?: string): Promise<App> {
+export async function createApp(dataDir: string, publicUrl?: string, linkBase?: string): Promise<App> {
+  const link = linkBase?.replace(/\/+$/, "") || null;
   const home = publicUrl ? new URL(publicUrl) : null;
   const store = new Store(dataDir);
   const assets = await buildAssets();
@@ -137,7 +146,7 @@ export async function createApp(dataDir: string, publicUrl?: string): Promise<Ap
       if (items.length > 0 && weight > BOOT_MAX) break;
       items.push(item);
     }
-    const boot = JSON.stringify({ items, partial: items.length < all.length, space: owner === COMMON ? "all" : "mine", me: me.login ? me : null }).replace(/[<>&\u2028\u2029]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`);
+    const boot = bootJson({ items, partial: items.length < all.length, space: owner === COMMON ? "all" : "mine", me: me.login ? me : null, link });
     const first = all[0];
     const preload = first && first.stored === "file" && first.mime.startsWith("image/") ? `<link rel="preload" as="image" href="/api/items/${first.id}/raw">\n` : "";
     // The name in the top bar. For a person with a login it is also the switch between their own and the common one.
@@ -152,6 +161,37 @@ export async function createApp(dataDir: string, publicUrl?: string): Promise<Ap
       .replace("__WHO__", top)
       .replace("__TITLE__", me.login && common ? "Pasta · Everyone" : "Pasta");
     return make(html, "text/html; charset=utf-8");
+  }
+
+  /** One linked thing, on a page of its own: it can be read, copied and downloaded, and nothing else. */
+  function sharedPage(item: Item): Asset {
+    const boot = bootJson({ items: [item], partial: false, shared: true, link });
+    const preload = item.stored === "file" && item.mime.startsWith("image/") ? `<link rel="preload" as="image" href="/${item.slug}/raw">\n` : "";
+    const html = template
+      .replace('class="app pad"', 'class="app pad shared"')
+      .replace("__BOOT__", () => boot)
+      .replace("__PRELOAD__", preload)
+      .replace("__WHO__", '<a class="who" href="/"><span class="dot on" id="dot"></span><span class="name">Pasta</span></a>')
+      .replace("__TITLE__", () => escapeHtml(`${item.name ?? item.slug} · Pasta`));
+    return make(html, "text/html; charset=utf-8");
+  }
+
+  /** The name a thing's link is given when none is asked for: from its file name or its first words. */
+  function suggestSlug(item: Item): string {
+    let words = item.name ? item.name.replace(/\.[a-z0-9]{1,5}$/i, "") : "";
+    if (!words && item.text) {
+      const first = item.text.trim().split(/\r?\n/)[0] ?? "";
+      try {
+        const url = new URL(first.trim());
+        words = `${url.hostname.replace(/^www\./, "")} ${url.pathname}`;
+      } catch {
+        words = first.replace(/^[#>*\-\s]+/, "");
+      }
+    }
+    let slug = kebab(words).split("-").slice(0, 6).join("-").slice(0, 40).replace(/-+$/, "");
+    if (!slug) slug = `${item.mime.startsWith("image/") ? "image" : "paste"}-${item.id.slice(0, 6)}`;
+    if (RESERVED.has(slug)) slug = `${slug}-paste`;
+    return store.freeSlug(slug, item.id);
   }
 
   /** Takes whatever was sent and keeps it: text as text, anything else as a file. */
@@ -249,13 +289,31 @@ export async function createApp(dataDir: string, publicUrl?: string): Promise<Ap
         return json({ deleted: id });
       }
       if (!action && method === "PATCH") {
-        const body = (await req.json().catch(() => null)) as { show?: unknown; space?: unknown } | null;
+        const body = (await req.json().catch(() => null)) as { show?: unknown; space?: unknown; slug?: unknown } | null;
+        if (body && "slug" in body) {
+          // `true` for a name made from the thing itself, a string for a chosen one, null to take the link away.
+          let slug: string | null;
+          if (body.slug === null) slug = null;
+          else if (body.slug === true) slug = item.slug ?? suggestSlug(item);
+          else if (typeof body.slug === "string") {
+            slug = kebab(body.slug);
+            if (!slug || slug.length > SLUG_MAX || !SLUG.test(slug)) return fail(400, `a link name is words and digits joined by dashes, at most ${SLUG_MAX} long`);
+            if (RESERVED.has(slug)) return fail(400, `“${slug}” is taken by pasta itself`);
+          } else return fail(400, "bad `slug`");
+          // Only what is on everybody's scratchpad can be shared: a person's own stays theirs.
+          if (slug && item.owner !== COMMON) return fail(400, "only things on Everyone's scratchpad can have a link");
+          if (!store.setSlug(id, slug)) return fail(409, `“${slug}” is already the link of something else`);
+          changed(item.owner);
+          return json({ item: store.get(id) });
+        }
         if (body && "space" in body) {
           // Moving a thing between the person's own scratchpad and the common one.
           if (body.space !== "all" && body.space !== "mine") return fail(400, "bad `space`");
           if (body.space === "mine" && !me.login) return fail(400, "there is no scratchpad of your own without a Tailscale login");
           const to = ownerFor(me, body.space);
           store.setOwner(id, to);
+          // Taken to a person's own scratchpad, a thing's link ends.
+          if (to !== COMMON) store.setSlug(id, null);
           changed(item.owner, to);
           return json({ item: store.get(id) });
         }
@@ -304,6 +362,16 @@ export async function createApp(dataDir: string, publicUrl?: string): Promise<Ap
         if (path === "/raw" || path === "/all/raw") {
           const item = store.latest(ownerFor(who(req), path === "/raw" ? "mine" : "all"));
           return item ? raw(item, false) : fail(404, "the scratchpad is empty");
+        }
+        // A shared link, `/<slug>`, to one thing on everybody's scratchpad (or in its archive).
+        // A browser gets a page; a terminal, and `/<slug>/raw`, get the thing itself.
+        const linked = /^\/([A-Za-z0-9-]{1,80})(\/raw)?\/?$/.exec(path);
+        if (linked) {
+          const item = store.bySlug(linked[1]!.toLowerCase());
+          if (!item || item.owner !== COMMON) return fail(404, "no such link");
+          const browser = /\btext\/html\b/.test(req.headers.get("accept") ?? "");
+          if (linked[2] || !browser) return raw(item, url.searchParams.has("download"));
+          return asset(req, sharedPage(item), "private, no-cache");
         }
       }
       // For a terminal: `… | curl --data-binary @- https://pasta…/` and `curl -T file https://pasta…/`;
@@ -392,6 +460,25 @@ function asset(req: Request, a: Asset, cache: string): Response {
     return new Response(a.gzip, { headers });
   }
   return new Response(a.body, { headers });
+}
+
+/** Data for the page, safe to put inside its `<script>`. */
+function bootJson(value: unknown): string {
+  return JSON.stringify(value).replace(/[<>&\u2028\u2029]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`);
+}
+
+function escapeHtml(s: string): string {
+  return s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+}
+
+/** Any words as a link's name: `Notes for Tuesday!` becomes `notes-for-tuesday`. */
+export function kebab(words: string): string {
+  return words
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
 }
 
 function json(body: unknown, status = 200): Response {

@@ -11,6 +11,13 @@ here="$(cd "$(dirname "$0")/.." && pwd)"
 bun="$(command -v bun || echo "$HOME/.bun/bin/bun")"
 tailscaled="$(command -v tailscaled || echo /usr/sbin/tailscaled)"
 port="${PASTA_PORT:-7278}"
+# What shared links start with, e.g. `PASTA_LINK=go/pasta scripts/install.sh` when a golink leads here.
+# A deploy sends it in `deploy.env`; with neither, the one the service already has is kept.
+link="${PASTA_LINK:-}"
+if [ -z "$link" ] && [ -f "$here/deploy.env" ]; then link="$(sed -n 's/^PASTA_LINK=//p' "$here/deploy.env")"; fi
+if [ -z "$link" ] && [ -f "$HOME/.config/systemd/user/pasta.service" ]; then
+  link="$(sed -n 's/^Environment=PASTA_LINK=//p' "$HOME/.config/systemd/user/pasta.service")"
+fi
 units="$HOME/.config/systemd/user"
 state="$HOME/.local/share/pasta-tailscale"
 sock="\$XDG_RUNTIME_DIR/pasta-tailscale.sock"
@@ -40,6 +47,7 @@ WorkingDirectory=$here
 ExecStart=$bun $here/src/main.ts
 Environment=PASTA_PORT=$port
 Environment=PASTA_URL=$url
+Environment=PASTA_LINK=$link
 Restart=always
 RestartSec=3
 

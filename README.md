@@ -27,6 +27,9 @@ It exists to replace emailing things to yourself.
 - **Yours, and everybody's.** Each person on the tailnet gets a scratchpad and archive of their own at `/`,
   with no sign-in: Tailscale says who is asking. There is also one that everybody shares, at `/all`. The name in
   the top bar switches between them, and an item can be moved from one to the other.
+- **Links.** Anything on Everyone's scratchpad can be shared: **Share** gives it a link named from its first
+  words, like `go/pasta/deploy-checklist`, and copies it. The name above the item renames the link or takes it
+  away. The link opens a page with that one item on it, which can be copied and downloaded but not changed.
 - **Live.** Every open page updates the moment something changes on another device.
 - **Fast on a slow link.** What you send appears at once and can be copied before the server has answered.
 
@@ -45,6 +48,7 @@ From a terminal:
 echo hello | curl --data-binary @- https://pasta.<tailnet>.ts.net/    # add text
 curl -T photo.jpg https://pasta.<tailnet>.ts.net/                     # add a file
 curl https://pasta.<tailnet>.ts.net/raw                               # print the newest item
+curl https://pasta.<tailnet>.ts.net/deploy-checklist                  # print a shared item
 ```
 
 These use your own scratchpad. For the one everybody shares, put `all` in the path: `…/all`, `…/all/photo.jpg`,
@@ -82,6 +86,7 @@ Settings come from the environment:
 | `PASTA_DATA` | `~/.local/share/pasta` | where everything pasted is kept (`pasta.db` and `blobs/`) |
 | `PASTA_MAX_MB` | `100` | the largest single upload |
 | `PASTA_URL` | none | the full HTTPS address; with it, any other name or plain HTTP is redirected there |
+| `PASTA_LINK` | the page's address | what shared links start with, e.g. `go/pasta` |
 | `PASTA_HOST` | `127.0.0.1` | leave it; Tailscale publishes the port |
 
 ## Putting it on your tailnet
@@ -117,7 +122,9 @@ tailscale serve --bg --https=8443 7278     # https://<machine>.<tailnet>.ts.net:
 ### A shorter name
 
 [golink](https://github.com/tailscale/golink) gives a tailnet short links, so `go/pasta` can lead here, and
-`go/pasta/all` to the common scratchpad.
+`go/pasta/all` to the common scratchpad. golink passes on the rest of the path, so `go/pasta/deploy-checklist`
+reaches a shared item. Set `PASTA_LINK=go/pasta` (for `install.sh`, in its environment) so that Share copies
+links in that form.
 
 ## What to know
 
@@ -127,6 +134,9 @@ tailscale serve --bg --https=8443 7278     # https://<machine>.<tailnet>.ts.net:
 - **Your own scratchpad is private from other people using the page, not from whoever runs the server**: it is
   all one database on their disk. Who you are comes from the headers `tailscale serve` adds, so a program on the
   server itself, which can reach the app without Tailscale, can claim to be anyone.
+- **A link is not a secret.** Anyone on the tailnet who has one, or guesses its name, can see that item. Only
+  items on Everyone's scratchpad can have a link, so nothing private is shared this way. An archived item keeps
+  its link. Moving it to your own scratchpad, deleting it, or taking the link away ends the link.
 - **A device with no user** (a tagged one) has no scratchpad of its own: it sees the common one only.
 - **Coming from a version without private scratchpads**, everything already pasted goes to the first person who
   opens the page after the update.
@@ -163,7 +173,8 @@ the page work, and the Markdown and code-colouring libraries, fetched afterwards
 | `POST /api/items` | add: a text body, any other body as a file (`?name=`), or a multipart form; `?space=all` likewise |
 | `GET /api/items/:id/raw` | the item itself; `?download` to save it |
 | `POST /api/items/:id/archive`, `/restore` | move it between the scratchpad and the archive |
-| `PATCH /api/items/:id` | `{"show": "code"}` to say what it is, `null` to go back to the guess; `{"space": "all"}` or `"mine"` to move it |
+| `PATCH /api/items/:id` | `{"show": "code"}` to say what it is, `null` to go back to the guess; `{"space": "all"}` or `"mine"` to move it; `{"slug": true}` to link a common item (or `"a-name"`, or `null` to unlink) |
+| `GET /:slug` | a linked item: a page for a browser, the item itself for anything else; `/:slug/raw` always the item |
 | `DELETE /api/items/:id` | remove it for good |
 | `POST /api/archive-all` | archive the whole scratchpad (`?space=all` for the common one) |
 | `GET /api/me` | who Tailscale says you are |

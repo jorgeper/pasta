@@ -22,6 +22,8 @@ export interface Item {
   show: string | null;
   /** Whose it is: a person's Tailscale login, or `COMMON` for the one everybody shares. */
   owner: string;
+  /** Its name in a link, `/<slug>`, or null while it has no link. Anyone with the link can see it. */
+  slug: string | null;
 }
 
 /** The owner of what everybody on the tailnet shares. */
@@ -68,7 +70,9 @@ export class Store {
       this.db.exec("ALTER TABLE items ADD COLUMN owner TEXT NOT NULL DEFAULT ''");
       this.db.query("UPDATE items SET owner = ?").run(UNCLAIMED);
     }
+    if (!columns.some((c) => c.name === "slug")) this.db.exec("ALTER TABLE items ADD COLUMN slug TEXT");
     this.db.exec("CREATE INDEX IF NOT EXISTS items_owner ON items (owner, archived)");
+    this.db.exec("CREATE UNIQUE INDEX IF NOT EXISTS items_slug ON items (slug)");
   }
 
   /** What was pasted before private scratchpads existed becomes this person's. True if there was any. */
@@ -148,6 +152,29 @@ export class Store {
     return this.db.query("UPDATE items SET archived = ? WHERE owner = ? AND archived IS NULL").run(Date.now(), owner).changes;
   }
 
+  /** The thing a link names, archived or not. */
+  bySlug(slug: string): Item | null {
+    return this.db.query(`SELECT ${COLUMNS} FROM items WHERE slug = ?`).get(slug) as Item | null;
+  }
+
+  /** Gives a thing a link, or takes it away with null. False if another thing already has that name. */
+  setSlug(id: string, slug: string | null): boolean {
+    const other = slug ? this.bySlug(slug) : null;
+    if (other && other.id !== id) return false;
+    this.db.query("UPDATE items SET slug = ? WHERE id = ?").run(slug, id);
+    return true;
+  }
+
+  /** `wanted`, or `wanted-2`, `wanted-3`…: the first that no other thing has. */
+  freeSlug(wanted: string, id: string): string {
+    for (let n = 1; ; n++) {
+      const tail = n === 1 ? "" : `-${n}`;
+      const slug = wanted.slice(0, SLUG_MAX - tail.length).replace(/-+$/, "") + tail;
+      const other = this.bySlug(slug);
+      if (!other || other.id === id) return slug;
+    }
+  }
+
   setShow(id: string, show: string | null): boolean {
     return this.db.query("UPDATE items SET show = ? WHERE id = ?").run(show, id).changes > 0;
   }
@@ -162,4 +189,6 @@ export class Store {
   }
 }
 
-const COLUMNS = "id, created, archived, stored, mime, name, size, text, show, owner";
+const COLUMNS = "id, created, archived, stored, mime, name, size, text, show, owner, slug";
+
+export const SLUG_MAX = 60;

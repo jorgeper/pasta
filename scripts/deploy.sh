@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Deploys a commit (default: main) to the pasta service on this machine. Only what is committed goes.
 #   scripts/deploy.sh [ref]
+# PASTA_LINK, when set, goes with it (sudo would drop it from the environment): `PASTA_LINK=go/pasta scripts/deploy.sh`.
 # It needs the one-time setup in .claude/skills/deploy/SKILL.md.
 set -euo pipefail
 
@@ -17,7 +18,12 @@ if ! sudo -n -l -u pasta "$receive" >/dev/null 2>&1; then
   exit 2
 fi
 
-git archive "$ref" | sudo -n -H -u pasta "$receive"
+extra=()
+if [ -n "${PASTA_LINK:-}" ]; then
+  case "$PASTA_LINK" in *[!A-Za-z0-9./:_-]*) echo "PASTA_LINK may only hold letters, digits and . / : _ -" >&2; exit 1 ;; esac
+  extra=(--add-virtual-file="deploy.env:PASTA_LINK=$PASTA_LINK")
+fi
+git archive "${extra[@]}" "$ref" | sudo -n -H -u pasta "$receive"
 
 # The service was just restarted: give it a moment, then ask it for the page.
 for _ in 1 2 3 4 5 6 7 8 9 10; do

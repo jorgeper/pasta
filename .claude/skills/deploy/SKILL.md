@@ -18,6 +18,8 @@ and is never touched.
 2. **Check it.** `bun run typecheck` and `bun test`. If either fails, stop and report; do not deploy.
 3. **Deploy.** `scripts/deploy.sh main` (or the ref the person named). It sends that commit to the `pasta` user,
    runs the install there, and waits for the app to answer.
+   To set what shared links start with, `PASTA_LINK=go/pasta scripts/deploy.sh main`; once set, later deploys
+   keep it.
 4. **Report** the commit deployed and the script's last line. If it says pasta does not answer, say so plainly:
    the previous checkout is at `/home/pasta/pasta.old`, and the app's log is
    `journalctl --user -u pasta -n 30` run as `pasta`, which only the person can do.
