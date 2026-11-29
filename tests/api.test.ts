@@ -2,7 +2,7 @@ import { afterAll, beforeAll, expect, test } from "bun:test";
 import { mkdtempSync, rmSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createApp, type App } from "../src/app.ts";
+import { createApp, SHAPES, type App } from "../src/app.ts";
 
 let dir: string;
 let app: App;
@@ -303,6 +303,12 @@ test("a thing on Everyone's scratchpad given a link can be seen by anyone at /<s
   expect(((await (await link(again, true)).json()) as any).item.slug).toBe("notes-for-tuesday-s-meeting-2");
   expect(((await (await link(url, true)).json()) as any).item.slug).toBe("example-com-some-thing");
   expect(((await (await link(file, true)).json()) as any).item.slug).toBe("report-q3");
+  // With no words worth a name, a pasta shape and a number.
+  for (const [body, name] of [["🍝🍝", ""], ["x", "image.png"], ["y", "Screenshot 2026-11-29 at 10.31.png"]]) {
+    const slug = ((await (await link(await add(body!, encodeURIComponent(name!)), true)).json()) as any).item.slug as string;
+    expect(slug).toMatch(/^[a-z]+-\d+$/);
+    expect(SHAPES).toContain(slug.split("-")[0]!);
+  }
   // Asking again keeps the name it has.
   expect(((await (await link(notes, true)).json()) as any).item.slug).toBe("notes-for-tuesday-s-meeting");
 

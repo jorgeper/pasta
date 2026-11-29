@@ -22,13 +22,14 @@ It exists to replace emailing things to yourself.
 - **Preview or raw.** Links, Markdown and code are detected and drawn (code is coloured); a switch shows the raw
   text. Detection is a guess, so the type chip on each item lets you correct it.
 - **Full screen.** Any text item opens over the whole screen, scrolling both ways.
-- **Archive.** Archiving takes an item off the scratchpad and keeps it. The archive is searchable and items can
-  be restored. Delete removes an item for good.
+- **The pantry.** Shelving takes an item off the scratchpad and keeps it in the pantry (the archive), which is
+  searchable; items can be restored. Toss (delete) removes an item for good.
 - **Yours, and everybody's.** Each person on the tailnet gets a scratchpad and archive of their own at `/`,
   with no sign-in: Tailscale says who is asking. There is also one that everybody shares, at `/all`. The name in
   the top bar switches between them, and an item can be moved from one to the other.
 - **Links.** Anything on Everyone's scratchpad can be shared: **Share** gives it a link named from its first
-  words, like `go/pasta/deploy-checklist`, and copies it. The name above the item renames the link or takes it
+  words, like `go/pasta/deploy-checklist`, or a pasta shape when it has none, like `go/pasta/fusilli-417`, and
+  copies it. The name above the item renames the link or takes it
   away. The link opens a page with that one item on it, which can be copied and downloaded but not changed.
 - **Live.** Every open page updates the moment something changes on another device.
 - **Fast on a slow link.** What you send appears at once and can be copied before the server has answered.
@@ -140,7 +141,7 @@ links in that form.
 - **A device with no user** (a tagged one) has no scratchpad of its own: it sees the common one only.
 - **Coming from a version without private scratchpads**, everything already pasted goes to the first person who
   opens the page after the update.
-- **Archive keeps, Delete removes.** A password you pasted stays in the archive until you delete it.
+- **Shelving keeps, tossing removes.** A password you pasted stays in the pantry until you toss it.
 - **Pasted HTML is never run.** Raw files are served sandboxed, Markdown is sanitised, and other sites open in
   the same browser cannot write here.
 - **Back up `PASTA_DATA`** if the archive matters to you.

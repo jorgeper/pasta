@@ -20,6 +20,14 @@ const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 /** Names the site already uses at its top level. */
 const RESERVED = new Set(["all", "raw", "api", "index", "app", "icon", "manifest"]);
 
+/** What unnamed things' links are called. */
+export const SHAPES = [
+  "fusilli", "rigatoni", "orzo", "penne", "farfalle", "linguine", "orecchiette", "gnocchi", "ravioli", "tortellini",
+  "conchiglie", "rotini", "ziti", "bucatini", "tagliatelle", "pappardelle", "cavatappi", "gemelli", "ditalini", "radiatori",
+];
+/** Names that say nothing about a thing: what a pasted picture or an unnamed file is called. */
+const GENERIC = /^(?:image|img|screenshot|screen-shot|photo|file|blob|untitled|pasted|paste|clipboard|download|pasta)(?:-[a-z]?[0-9][a-z0-9-]*)?$|^[0-9-]+$/;
+
 const EXT: Record<string, string> = {
   "image/png": "png",
   "image/jpeg": "jpg",
@@ -189,7 +197,14 @@ export async function createApp(dataDir: string, publicUrl?: string, linkBase?: 
       }
     }
     let slug = kebab(words).split("-").slice(0, 6).join("-").slice(0, 40).replace(/-+$/, "");
-    if (!slug) slug = `${item.mime.startsWith("image/") ? "image" : "paste"}-${item.id.slice(0, 6)}`;
+    // With no words worth saying (a pasted picture is `image.png`), a pasta shape and a number: `fusilli-417`.
+    if (!slug || GENERIC.test(slug)) {
+      for (let i = 0; i < 20; i++) {
+        const shape = `${SHAPES[Math.floor(Math.random() * SHAPES.length)]}-${2 + Math.floor(Math.random() * 998)}`;
+        if (!store.bySlug(shape)) return shape;
+      }
+      slug = SHAPES[0]!;
+    }
     if (RESERVED.has(slug)) slug = `${slug}-paste`;
     return store.freeSlug(slug, item.id);
   }

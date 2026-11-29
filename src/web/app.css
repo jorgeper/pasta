@@ -31,6 +31,9 @@
   --c-name: #6bdfff;
   --c-type: #dabaff;
   --c-add: #30d158;
+  /* Pasta. */
+  --noodle: #f4c55a;
+  --sauce: #e24a33;
   color-scheme: dark;
 }
 
@@ -60,6 +63,8 @@
     --c-name: #2f6f78;
     --c-type: #703daa;
     --c-add: #1f8a3b;
+    --noodle: #d9a21b;
+    --sauce: #d23b25;
     color-scheme: light;
   }
 }
@@ -164,6 +169,45 @@ button {
 
 .dot.on {
   background: var(--on);
+}
+
+/* Live: a little steam rises off the dot. */
+.dot {
+  position: relative;
+}
+
+.dot.on::before,
+.dot.on::after {
+  content: "";
+  position: absolute;
+  bottom: 9px;
+  width: 2px;
+  height: 7px;
+  border-radius: 2px;
+  background: var(--muted);
+  opacity: 0;
+  animation: steam 1.8s ease-in-out infinite;
+}
+
+.dot.on::before {
+  left: 1px;
+}
+
+.dot.on::after {
+  left: 5px;
+  animation-delay: 0.6s;
+}
+
+@keyframes steam {
+  0%,
+  100% {
+    opacity: 0;
+    transform: translateY(2px);
+  }
+  50% {
+    opacity: 0.9;
+    transform: translateY(-2px);
+  }
 }
 
 .bar-act {
@@ -283,6 +327,30 @@ button {
   color: var(--muted);
   font-size: 15px;
   text-align: center;
+}
+
+.empty .bowl,
+.empty .twirl {
+  display: block;
+  margin: 0 auto 10px;
+}
+
+.empty .twirl {
+  animation: twirl 1.4s linear infinite;
+}
+
+@keyframes twirl {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dot.on::before,
+  .dot.on::after,
+  .empty .twirl {
+    animation: none;
+  }
 }
 
 .empty b {
@@ -753,7 +821,7 @@ select.kind {
   inset: 0;
   padding: 2px;
   border-radius: inherit;
-  background: conic-gradient(from var(--turn), transparent 0 50%, var(--send-on) 72%, #9fe0ff 88%, transparent 100%);
+  background: conic-gradient(from var(--turn), transparent 0 50%, var(--noodle) 72%, #ffe7a3 88%, transparent 100%);
   -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
   -webkit-mask-composite: xor;
   mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
@@ -771,7 +839,7 @@ select.kind {
 @media (prefers-reduced-motion: reduce) {
   .busy .pill::before,
   .card.sending::before {
-    background: var(--send-on);
+    background: var(--noodle);
     animation: none;
   }
 }
@@ -901,10 +969,14 @@ select.kind {
 }
 
 .drop-in {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
   padding: 18px 28px;
-  border: 2px dashed var(--link);
+  border: 2px dashed var(--noodle);
   border-radius: 26px;
-  color: #ffffff;
+  color: var(--noodle);
   font-size: 20px;
   font-weight: 600;
 }

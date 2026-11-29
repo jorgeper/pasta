@@ -2,7 +2,10 @@
   <rect width="512" height="512" rx="112" fill="#1c1c1e"/>
   <rect x="136" y="124" width="240" height="296" rx="44" fill="#2c2c2e"/>
   <rect x="200" y="96" width="112" height="64" rx="24" fill="#6a8cba"/>
-  <rect x="184" y="216" width="144" height="26" rx="13" fill="#6a8cba"/>
-  <rect x="184" y="270" width="144" height="26" rx="13" fill="#ffffff"/>
-  <rect x="184" y="324" width="88" height="26" rx="13" fill="#ffffff"/>
+  <g fill="none" stroke="#f4c55a" stroke-width="24" stroke-linecap="round">
+    <path d="M184 229q18-18 36 0t36 0t36 0t36 0"/>
+    <path d="M184 283q18-18 36 0t36 0t36 0t36 0"/>
+    <path d="M184 337q18-18 36 0t36 0"/>
+  </g>
+  <circle cx="318" cy="340" r="16" fill="#e24a33"/>
 </svg>

@@ -72,12 +72,20 @@ async function load(): Promise<void> {
   const mine = ++loads;
   const wanted = view;
   const q = `?space=${space}${view === "archive" ? `&archived=1&q=${encodeURIComponent(search.value.trim())}` : ""}`;
+  // A twirl while the pantry is slow to come, and only then.
+  const slow = window.setTimeout(() => {
+    if (mine !== loads || view !== "archive" || items.length > 0) return;
+    empty.innerHTML = `${TWIRL}<small>Fetching from the pantry…</small>`;
+    empty.hidden = false;
+  }, 300);
   try {
     const got = await call<{ items: Item[] }>(`/api/items${q}`);
+    clearTimeout(slow);
     if (mine !== loads || wanted !== view) return;
     items = got.items;
     render();
   } catch (err) {
+    clearTimeout(slow);
     toast(message(err), true);
   }
 }
@@ -348,12 +356,12 @@ async function copyItem(item: Item): Promise<string> {
     const text = item.text ?? "";
     if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(text);
     else if (!copyTextOld(text)) throw new Error("this browser would not copy");
-    return "Copied";
+    return "Al dente";
   }
   if (item.mime.startsWith("image/") && item.mime !== "image/svg+xml" && typeof ClipboardItem !== "undefined" && navigator.clipboard?.write) {
     // Safari wants the item made at once, in the press itself, with the picture to follow.
     await navigator.clipboard.write([new ClipboardItem({ "image/png": pngOf(item) })]);
-    return "Copied";
+    return "Al dente";
   }
   const link = new URL(rawUrl(item), location.href).href;
   if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(link);
@@ -791,7 +799,7 @@ function card(item: Item): HTMLElement {
   }
   if (item.archived === null) {
     acts.append(
-      act("Archive", "", () => {
+      act("Shelve", "", () => {
         drop(item.id);
         void change(`/api/items/${item.id}/archive`, "POST");
       }),
@@ -825,7 +833,7 @@ function card(item: Item): HTMLElement {
   let armed = 0;
   const bin = act("", "quiet bin", (b) => {
     if (!armed) {
-      b.textContent = "Delete for good?";
+      b.textContent = "Toss it for good?";
       b.className = "pillbtn danger";
       armed = window.setTimeout(() => {
         armed = 0;
@@ -847,7 +855,7 @@ function card(item: Item): HTMLElement {
       b.classList.add("wait");
     }
   }
-  bin.title = "Delete";
+  bin.title = "Toss it";
   bin.setAttribute("aria-label", "Delete");
   acts.append(bin);
 
@@ -869,6 +877,12 @@ function clamp(root: HTMLElement, id: string): void {
   });
   body.after(more);
 }
+
+const BOWL =
+  '<svg class="bowl" viewBox="0 0 120 80" width="120" height="80" aria-hidden="true"><path class="steam" d="M30 18c4-8 10-8 14 0M54 12c4-8 10-8 14 0M78 18c4-8 10-8 14 0" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/><path d="M10 34h100a50 40 0 0 1-100 0z" fill="none" stroke="var(--noodle)" stroke-width="4" stroke-linejoin="round"/></svg>';
+
+const TWIRL =
+  '<svg class="twirl" viewBox="0 0 48 48" width="46" height="46" aria-hidden="true"><circle cx="24" cy="24" r="16" fill="none" stroke="var(--noodle)" stroke-width="5" stroke-dasharray="70 30" stroke-linecap="round"/><circle cx="24" cy="24" r="7" fill="var(--sauce)"/></svg>';
 
 function render(): void {
   const seen = new Set<string>();
@@ -904,11 +918,11 @@ function render(): void {
     empty.innerHTML =
       view === "pad"
         ? touch
-          ? "<b>Nothing here</b>Tap the blue button to paste what is on your clipboard, or + to add a photo or file."
-          : "<b>Nothing here</b>Press <kbd>⌘V</kbd> anywhere to paste text, an image or a file, or drop one on the page."
+          ? `${BOWL}<b>Nothing in the pot</b>Tap the blue button to paste what is on your clipboard, or + to add a photo or file.`
+          : `${BOWL}<b>Nothing in the pot</b>Press <kbd>⌘V</kbd> anywhere to paste text, an image or a file, or drop one on the page.`
         : search.value.trim()
-          ? "<b>No matches</b>Nothing in the archive has those words."
-          : "<b>The archive is empty</b>What you archive from the scratchpad is kept here.";
+          ? "<b>No matches</b>Nothing in the pantry has those words."
+          : "<b>The pantry is empty</b>What you shelve from the scratchpad is kept here.";
   }
   drawFull();
 }
