@@ -290,7 +290,7 @@ export async function createApp(dataDir: string, publicUrl?: string, linkBase?: 
       const action = m[2];
       const item = store.get(id);
       // Another person's thing is, to this one, not there at all.
-      if (!item || !mayTouch(me, item)) return fail(404, "no such item");
+      if (!item || !mayTouch(me, item)) return fail(404, "no such pasta");
       if (action === "raw" && (method === "GET" || method === "HEAD")) return raw(item, url.searchParams.has("download"));
       if ((action === "archive" || action === "restore") && method === "POST") {
         store.setArchived(id, action === "archive");
@@ -316,8 +316,8 @@ export async function createApp(dataDir: string, publicUrl?: string, linkBase?: 
             if (RESERVED.has(slug)) return fail(400, `“${slug}” is taken by pasta itself`);
           } else return fail(400, "bad `slug`");
           // Only what is on everybody's scratchpad can be shared: a person's own stays theirs.
-          if (slug && item.owner !== COMMON) return fail(400, "only things on Everyone's scratchpad can have a link");
-          if (!store.setSlug(id, slug)) return fail(409, `“${slug}” is already the link of something else`);
+          if (slug && item.owner !== COMMON) return fail(400, "only pasta on Everyone's scratchpad can have a link");
+          if (!store.setSlug(id, slug)) return fail(409, `“${slug}” is already the link of another pasta`);
           changed(item.owner);
           return json({ item: store.get(id) });
         }

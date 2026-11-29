@@ -846,7 +846,7 @@ function card(item: Item): HTMLElement {
   let armed = 0;
   const bin = act("", "quiet bin", (b) => {
     if (!armed) {
-      b.textContent = "Toss it for good?";
+      b.textContent = "Toss this pasta for good?";
       b.className = "pillbtn danger";
       armed = window.setTimeout(() => {
         armed = 0;
@@ -868,7 +868,7 @@ function card(item: Item): HTMLElement {
       b.classList.add("wait");
     }
   }
-  bin.title = "Toss it";
+  bin.title = "Toss this pasta";
   bin.setAttribute("aria-label", "Delete");
   acts.append(bin);
 
@@ -934,8 +934,8 @@ function render(): void {
           ? `${BOWL}<b>Nothing in the pot</b>Tap the blue button to paste what is on your clipboard, or + to add a photo or file.`
           : `${BOWL}<b>Nothing in the pot</b>Press <kbd>⌘V</kbd> anywhere to paste text, an image or a file, or drop one on the page.`
         : search.value.trim()
-          ? "<b>No matches</b>Nothing in the pantry has those words."
-          : "<b>The pantry is empty</b>What you shelve from the scratchpad is kept here.";
+          ? "<b>No matches</b>No pasta in the pantry has those words."
+          : "<b>The pantry is empty</b>Pasta you shelve from the scratchpad is kept here.";
   }
   drawFull();
 }
