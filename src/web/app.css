@@ -449,8 +449,7 @@ pre.raw {
   font-size: 1.1em;
 }
 
-/* The big ones are titles, in tofu's thin title font; the small ones stay bold, since thin words that small are
-   hard to read. */
+/* The big ones are titles, in tofu's title font; the small ones stay bold Nunito, like the words around them. */
 .md h1,
 .md h2,
 .md h3 {
