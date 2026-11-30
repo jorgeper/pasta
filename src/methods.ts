@@ -9,7 +9,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { basename, dirname, isAbsolute, join } from "node:path";
 import { type Caller, type Ctx, method, RpcError, type Table } from "spacemonkey";
 import { z } from "zod";
-import { COMMON, type Item, SLUG_MAX, Store } from "./store.ts";
+import { COMMON, Item, SLUG_MAX, Store } from "./store.ts";
 
 /** Text larger than this is kept as a file: it is offered for download instead of being drawn in the page. */
 const TEXT_MAX = 512 * 1024;
@@ -44,11 +44,8 @@ const EXT: Record<string, string> = {
 };
 
 /** The versions of pasta and of the two libraries it stands on. */
-export interface Versions {
-  pasta: string;
-  tofu: string;
-  spacemonkey: string;
-}
+const Versions = z.object({ pasta: z.string(), tofu: z.string(), spacemonkey: z.string() });
+export type Versions = z.infer<typeof Versions>;
 
 /** The package.json nearest above `file`: the package that file belongs to. */
 function manifestAbove(file: string): { version?: string; dependencies?: Record<string, string> } {
@@ -197,6 +194,7 @@ export function methods(pasta: Pasta): Table {
     versions: method({
       about: "The versions of pasta and of tofu and spacemonkey, which it is built on.",
       who: ["member", "guest", "agent"],
+      output: Versions,
       run: () => versions(),
       show: (v: Versions) => `pasta ${v.pasta}\ntofu ${v.tofu}\nspacemonkey ${v.spacemonkey}`,
     }),
@@ -210,6 +208,7 @@ export function methods(pasta: Pasta): Table {
         q: z.string().optional().describe("Words to look for in the pantry: in text and file names."),
         for: forLogin,
       }),
+      output: z.array(Item),
       run(ctx, input) {
         const owner = ownerOf(ctx, input);
         const store = pasta.store(ctx.db);
@@ -222,6 +221,7 @@ export function methods(pasta: Pasta): Table {
       about: "One item, with its text.",
       who: ["member", "guest", "agent"],
       input: z.object({ id }),
+      output: Item,
       run: (ctx, input) => found(ctx, input.id),
     }),
 
@@ -229,6 +229,7 @@ export function methods(pasta: Pasta): Table {
       about: "The newest item on a scratchpad as it was pasted, or the one with an id. A file is described, with where to fetch it.",
       who: ["member", "guest", "agent"],
       input: z.object({ id: id.optional(), space, for: forLogin }),
+      output: z.string().describe("The text, or a sentence saying what the file is and where to fetch it."),
       run(ctx, input) {
         const item = input.id === undefined ? pasta.store(ctx.db).latest(ownerOf(ctx, input)) : found(ctx, input.id);
         if (!item) throw new RpcError("not_found", "the scratchpad is empty");
@@ -247,6 +248,7 @@ export function methods(pasta: Pasta): Table {
         space,
         for: forLogin,
       }),
+      output: Item,
       async run(ctx, input) {
         if (input.text.length === 0) throw new RpcError("invalid", "nothing was sent");
         const owner = ownerOf(ctx, input);
@@ -266,6 +268,7 @@ export function methods(pasta: Pasta): Table {
         space,
         for: forLogin,
       }),
+      output: Item,
       async run(ctx, input) {
         if (!isAbsolute(input.path)) throw new RpcError("invalid", "give the file's whole path: the core does not know which folder you are in");
         const file = Bun.file(input.path);
@@ -285,11 +288,12 @@ export function methods(pasta: Pasta): Table {
       who: ["member", "guest"],
       changes: true,
       input: z.object({ id }),
+      output: Item,
       run(ctx, input) {
         const item = found(ctx, input.id);
         pasta.store(ctx.db).setArchived(item.id, true);
         changed(ctx, item.owner);
-        return pasta.store(ctx.db).get(item.id);
+        return pasta.store(ctx.db).get(item.id)!;
       },
       show: line,
     }),
@@ -299,11 +303,12 @@ export function methods(pasta: Pasta): Table {
       who: ["member", "guest"],
       changes: true,
       input: z.object({ id }),
+      output: Item,
       run(ctx, input) {
         const item = found(ctx, input.id);
         pasta.store(ctx.db).setArchived(item.id, false);
         changed(ctx, item.owner);
-        return pasta.store(ctx.db).get(item.id);
+        return pasta.store(ctx.db).get(item.id)!;
       },
       show: line,
     }),
@@ -313,6 +318,7 @@ export function methods(pasta: Pasta): Table {
       who: ["member", "guest"],
       changes: true,
       input: z.object({ space, for: forLogin }),
+      output: z.object({ archived: z.number().int().describe("How many were shelved.") }),
       run(ctx, input) {
         const owner = ownerOf(ctx, input);
         const n = pasta.store(ctx.db).archiveAll(owner);
@@ -327,6 +333,7 @@ export function methods(pasta: Pasta): Table {
       who: ["member", "guest"],
       changes: true,
       input: z.object({ id }),
+      output: z.object({ deleted: z.string().describe("The id of the item tossed.") }),
       run(ctx, input) {
         const item = found(ctx, input.id);
         pasta.store(ctx.db).remove(item.id);
@@ -341,13 +348,14 @@ export function methods(pasta: Pasta): Table {
       who: ["member", "guest"],
       changes: true,
       input: z.object({ id, as: z.string().nullable().optional().describe("What it is, as one lowercase word.") }),
+      output: Item,
       run(ctx, input) {
         const item = found(ctx, input.id);
         const show = input.as ?? null;
         if (show !== null && !/^[a-z]{1,16}$/.test(show)) throw new RpcError("invalid", "bad `show`");
         pasta.store(ctx.db).setShow(item.id, show);
         changed(ctx, item.owner);
-        return pasta.store(ctx.db).get(item.id);
+        return pasta.store(ctx.db).get(item.id)!;
       },
       show: line,
     }),
@@ -357,6 +365,7 @@ export function methods(pasta: Pasta): Table {
       who: ["member", "guest"],
       changes: true,
       input: z.object({ id, to: z.enum(["mine", "all"]).describe("`mine` or `all`."), for: forLogin }),
+      output: Item,
       run(ctx, input) {
         const item = found(ctx, input.id);
         if (input.to === "mine" && input.for === undefined && !pasta.who(ctx.caller, ctx.db).login) {
@@ -368,7 +377,7 @@ export function methods(pasta: Pasta): Table {
         // Taken to a person's own scratchpad, a thing's link ends.
         if (to !== COMMON) store.setSlug(item.id, null);
         changed(ctx, item.owner, to);
-        return store.get(item.id);
+        return store.get(item.id)!;
       },
       show: line,
     }),
@@ -378,6 +387,7 @@ export function methods(pasta: Pasta): Table {
       who: ["member", "guest"],
       changes: true,
       input: z.object({ id, name: z.string().optional().describe("The link's name: words and digits joined by dashes.") }),
+      output: Item,
       run(ctx, input) {
         const item = found(ctx, input.id);
         let slug: string;
@@ -391,7 +401,7 @@ export function methods(pasta: Pasta): Table {
         if (item.owner !== COMMON) throw new RpcError("invalid", "only pasta on Everyone's scratchpad can have a link");
         if (!pasta.store(ctx.db).setSlug(item.id, slug)) throw new RpcError("taken", `“${slug}” is already the link of another pasta`);
         changed(ctx, item.owner);
-        return pasta.store(ctx.db).get(item.id);
+        return pasta.store(ctx.db).get(item.id)!;
       },
       show: (item: Item) => `${pasta.link ?? pasta.home?.origin ?? ""}/${item.slug}`,
     }),
@@ -401,11 +411,12 @@ export function methods(pasta: Pasta): Table {
       who: ["member", "guest"],
       changes: true,
       input: z.object({ id }),
+      output: Item,
       run(ctx, input) {
         const item = found(ctx, input.id);
         pasta.store(ctx.db).setSlug(item.id, null);
         changed(ctx, item.owner);
-        return pasta.store(ctx.db).get(item.id);
+        return pasta.store(ctx.db).get(item.id)!;
       },
       show: line,
     }),

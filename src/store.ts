@@ -4,28 +4,27 @@ import type { Database } from "bun:sqlite";
 import { mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { randomBytes } from "node:crypto";
+import { z } from "zod";
 
 /** `text` is kept in the database; `file` (images included) is kept on disk under its id. */
-export type Stored = "text" | "file";
+export const Stored = z.enum(["text", "file"]).describe("`text` is kept in the database; `file` (images included) on disk.");
+export type Stored = z.infer<typeof Stored>;
 
-export interface Item {
-  id: string;
-  created: number;
-  /** When it was archived, or null while it is on the scratchpad. */
-  archived: number | null;
-  stored: Stored;
-  mime: string;
-  name: string | null;
-  size: number;
-  /** The text itself, for `text` items. */
-  text: string | null;
-  /** How the person asked for it to be shown, over what the page would detect. */
-  show: string | null;
-  /** Whose it is: a person's Tailscale login, or `COMMON` for the one everybody shares. */
-  owner: string;
-  /** Its name in a link, `/<slug>`, or null while it has no link. Anyone with the link can see it. */
-  slug: string | null;
-}
+/** One pasted thing, as the store keeps it and as every method that gives one gives it. */
+export const Item = z.object({
+  id: z.string(),
+  created: z.number().int().describe("When it was pasted, in milliseconds since 1970."),
+  archived: z.number().int().nullable().describe("When it was archived, or null while it is on the scratchpad."),
+  stored: Stored,
+  mime: z.string(),
+  name: z.string().nullable().describe("Its file name, or null when it was given none."),
+  size: z.number().int().describe("Its size in bytes."),
+  text: z.string().nullable().describe("The text itself, for `text` items; null for a file."),
+  show: z.string().nullable().describe("How the person asked for it to be shown, over what the page would detect."),
+  owner: z.string().describe("Whose it is: a person's Tailscale login, or \"\" for the scratchpad everybody shares."),
+  slug: z.string().nullable().describe("Its name in a link, `/<slug>`, or null while it has no link. Anyone with the link can see it."),
+});
+export type Item = z.infer<typeof Item>;
 
 /** The owner of what everybody on the tailnet shares. */
 export const COMMON = "";

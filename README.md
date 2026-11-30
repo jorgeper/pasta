@@ -194,7 +194,7 @@ links in that form.
 
 Bun and TypeScript. [spacemonkey](https://github.com/jorgeper/spacemonkey) gives it its shape: what pasta can
 do is one table of methods, and from that table come the service, the command line and the tools for agents
-(with [zod](https://zod.dev) to describe what each method takes). Four more dependencies are for the page:
+(with [zod](https://zod.dev) to describe what each method takes and gives). Four more dependencies are for the page:
 [tofu](https://github.com/jorgeper/tofu) for its look, and three for drawing previews
 ([marked](https://github.com/markedjs/marked), [DOMPurify](https://github.com/cure53/DOMPurify),
 [highlight.js](https://highlightjs.org)).
@@ -215,6 +215,7 @@ are drawn.
 | `src/store.ts` | SQLite for items and text, one file on disk per upload |
 | `src/detect.ts` | guesses whether text is a link, Markdown, code or plain words |
 | `src/web/` | the page: `index.html`, `app.css` (pasta's own styles, on top of tofu's), `app.ts`, and `render.ts` for Markdown and code |
+| `api.json` | the methods as callers may count on them, kept by `tests/contract.test.ts` |
 | `scripts/` | `install.sh` for a server; `deploy.sh` and its receiver for the setup described below |
 
 The page is made to be usable from its first response. It carries its own styles (tofu's and pasta's, bundled
@@ -238,7 +239,9 @@ the page work, and the Markdown and code-colouring libraries, fetched afterwards
 
 Each of these but the upload, the download and the stream is one of the methods, called as whoever is asking.
 The same port also takes spacemonkey's own `POST /rpc` (`{"method": "list", "params": {}}`), which calls
-them directly.
+them directly. `api.json` says what each method takes and gives, and who may call it: it is what to write a
+client from, and a test fails if a change would stop one working (see "An API that only grows" in
+spacemonkey's README).
 
 ### Deploying from the machine you develop on
 
