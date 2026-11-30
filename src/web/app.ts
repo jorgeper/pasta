@@ -1,7 +1,11 @@
 // The page. Two views of the same list of things, newest first: the scratchpad and the
 // archive. Pasting anywhere adds a thing; every thing has Copy as its first button.
 // The look, the toast, the dialogs and the icons are tofu's; importing it also sets the theme and draws <tofu-icon>.
-import { ask, askText, copy, icon, toast } from "tofu";
+import { applyMotion, ask, askText, copy, getMotion, icon, toast } from "tofu";
+
+// Pasta moves at tofu's full setting unless the person has chosen less in this browser. The page says so itself
+// (`data-motion` in index.html); tofu's script, having no choice to apply, takes that away, and this puts it back.
+if (getMotion() === "system") applyMotion("full");
 import { detect, URL_ANY, type Kind } from "../detect.ts";
 
 interface Item {

@@ -204,11 +204,14 @@ body {
   }
 }
 
+/* Pasta's own motion follows tofu's setting: with it reduced or off, or left to a device that asks for less,
+   nothing here slides, hops or turns. Pasta starts at full (see index.html). */
+:root:is([data-motion="reduced"], [data-motion="off"]) :is(.mark .wave, .dot.arrive .mark-all, .dot.arrive .sauce, .t-empty .twirl) {
+  animation: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .mark .wave,
-  .dot.arrive .mark-all,
-  .dot.arrive .sauce,
-  .t-empty .twirl {
+  :root:not([data-motion]) :is(.mark .wave, .dot.arrive .mark-all, .dot.arrive .sauce, .t-empty .twirl) {
     animation: none;
   }
 }
@@ -312,9 +315,13 @@ body {
 }
 
 /* Where the light cannot turn, the edge is simply lit. */
+:root:is([data-motion="reduced"], [data-motion="off"]) :is(.busy .pill, .card.sending)::before {
+  background: var(--noodle);
+  animation: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .busy .pill::before,
-  .card.sending::before {
+  :root:not([data-motion]) :is(.busy .pill, .card.sending)::before {
     background: var(--noodle);
     animation: none;
   }

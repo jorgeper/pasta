@@ -55,6 +55,38 @@ curl https://pasta.<tailnet>.ts.net/deploy-checklist                  # print a 
 These use your own scratchpad. For the one everybody shares, put `all` in the path: `…/all`, `…/all/photo.jpg`,
 `…/all/raw`.
 
+### On the machine it runs on: `pasta`
+
+Everything the page does is also a command, for the user pasta runs as (`scripts/install.sh` puts `pasta` in
+that user's `~/.local/bin`):
+
+```sh
+pasta add "milk and eggs"          # put text on Everyone's scratchpad
+make 2>&1 | pasta add -            # the same, from a pipe
+pasta put /home/you/photo.jpg      # a file, by its whole path
+pasta list                         # what is there, newest first: an id and the first words of each
+pasta raw                          # the newest item, as it was pasted
+pasta link <id>                    # give it a shared link, and print it
+pasta help                         # all of them
+```
+
+The command line has no Tailscale login, so it works on Everyone's scratchpad. It is the owner's, though, and
+the owner alone may add `--for you@example.com` to work on a person's own.
+
+### For agents: MCP tools
+
+An agent gets four tools, `add`, `list`, `get` and `raw`, on Everyone's scratchpad only. It cannot see a
+person's own scratchpad, and cannot shelve, toss, move or share anything.
+
+```sh
+pasta token create helper          # prints an access token, once
+```
+
+- Over stdio, on the same machine: run `pasta mcp` with the token in `PASTA_MCP_TOKEN`.
+- Over HTTP, on the same machine: `POST http://127.0.0.1:7277/mcp` with `Authorization: Bearer <token>`.
+
+`pasta token list` and `pasta token revoke helper` are the rest of it.
+
 ### iPhone shortcuts
 
 iOS does not let a web page appear in the share sheet, but a Shortcut can. These recipes follow from the API and
@@ -77,18 +109,24 @@ bun install
 bun start        # http://127.0.0.1:7278
 ```
 
+`bun start` is `bun src/main.ts setup` (once: it makes `~/.pasta`, with the owner's token) and then
+`bun src/main.ts serve`. `bun link` makes that file the `pasta` command.
+
 `bun test` runs the tests and `bun run typecheck` checks the types.
 
 Settings come from the environment:
 
 | | default | |
 |---|---|---|
-| `PASTA_PORT` | `7278` | the port on localhost |
+| `PASTA_PORT` | `7278` | the page's port on localhost: the one to publish |
+| `PASTA_CORE_PORT` | `7277` | the port the command line and agents use, on this machine only: never publish it |
 | `PASTA_DATA` | `~/.local/share/pasta` | where everything pasted is kept (`pasta.db` and `blobs/`) |
 | `PASTA_MAX_MB` | `100` | the largest single upload |
 | `PASTA_URL` | none | the full HTTPS address; with it, any other name or plain HTTP is redirected there |
 | `PASTA_LINK` | the page's address | what shared links start with, e.g. `go/pasta` |
-| `PASTA_HOST` | `127.0.0.1` | leave it; Tailscale publishes the port |
+| `PASTA_HOME` | `~/.pasta` | the owner's token (`.env`), the lock and the log |
+
+Both ports listen on 127.0.0.1 only; Tailscale publishes the page's.
 
 ## Putting it on your tailnet
 
@@ -106,8 +144,8 @@ git clone https://github.com/jorgeper/pasta ~/pasta && cd ~/pasta
 scripts/install.sh
 ```
 
-The script installs two systemd user services (the app, and the node) and prints the `tailscale` commands that
-log the node in as `pasta` and publish the port. To update later: `git pull && scripts/install.sh`.
+The script installs two systemd user services (the app, and the node), the `pasta` command for that user, and
+prints the `tailscale` commands that log the node in as `pasta` and publish the port. To update later: `git pull && scripts/install.sh`.
 
 Running it as a user of its own is worth the few minutes: pasta takes uploads from anything on the tailnet, and
 a separate user keeps it away from your keys and other services.
@@ -144,25 +182,34 @@ links in that form.
 - **Shelving keeps, tossing removes.** A password you pasted stays in the pantry until you toss it.
 - **Pasted HTML is never run.** Raw files are served sandboxed, Markdown is sanitised, and other sites open in
   the same browser cannot write here.
+- **The command line and access tokens are the server's.** Whoever can run commands as the user pasta runs as
+  is its owner and can read every scratchpad. An access token reads and adds to Everyone's scratchpad, from the
+  same machine only.
 - **Back up `PASTA_DATA`** if the archive matters to you.
 - **Tailscale device keys expire** unless you turn expiry off for the `pasta` node in the admin console.
 
 ## How it is built
 
-Bun and TypeScript, with four dependencies, all for the page: [tofu](https://github.com/jorgeper/tofu) for its
-look, and three for drawing previews ([marked](https://github.com/markedjs/marked),
-[DOMPurify](https://github.com/cure53/DOMPurify), [highlight.js](https://highlightjs.org)).
+Bun and TypeScript. [spacemonkey](https://github.com/jorgeper/spacemonkey) gives it its shape: what pasta can
+do is one table of methods, and from that table come the service, the command line and the tools for agents
+(with [zod](https://zod.dev) to describe what each method takes). Four more dependencies are for the page:
+[tofu](https://github.com/jorgeper/tofu) for its look, and three for drawing previews
+([marked](https://github.com/markedjs/marked), [DOMPurify](https://github.com/cure53/DOMPurify),
+[highlight.js](https://highlightjs.org)).
 
 Tofu is the look pasta shares with other self-hosted apps: the colours, the bar, buttons, cards, fields, the
 toast, the dialogs, the icons and the fonts (Nunito and JetBrains Mono, served from here, not from another
-site). It is pinned to a tag in `package.json`, so pasta changes only when that tag is moved. `src/web/app.css`
+site). It is pinned to a tag in `package.json`, so pasta changes only when that tag is moved. The page moves
+at tofu's full motion setting unless a person has chosen less in their browser, and pasta's own motion (the
+noodles, the hop when something arrives) follows the same setting. `src/web/app.css`
 holds only what is pasta's own: the layout, the paste box, the live light, the pot, and how Markdown and code
 are drawn.
 
 | | |
 |---|---|
-| `src/main.ts` | starts the server from the environment |
-| `src/app.ts` | the HTTP side: the page, the API, the routes for `curl` |
+| `src/main.ts` | the `pasta` command: `serve` is the service, the rest are its commands; settings from the environment |
+| `src/methods.ts` | everything pasta can do, each method saying who may call it |
+| `src/app.ts` | the HTTP side: the page, the API, the routes for `curl`, all calling the methods; uploads and downloads |
 | `src/store.ts` | SQLite for items and text, one file on disk per upload |
 | `src/detect.ts` | guesses whether text is a link, Markdown, code or plain words |
 | `src/web/` | the page: `index.html`, `app.css` (pasta's own styles, on top of tofu's), `app.ts`, and `render.ts` for Markdown and code |
@@ -186,6 +233,10 @@ the page work, and the Markdown and code-colouring libraries, fetched afterwards
 | `POST /api/archive-all` | archive the whole scratchpad (`?space=all` for the common one) |
 | `GET /api/me` | who Tailscale says you are |
 | `GET /api/events` | a stream that says when anything changed |
+
+Each of these but the upload, the download and the stream is one of the methods, called as whoever is asking.
+The same port also takes spacemonkey's own `POST /rpc` (`{"method": "list", "params": {}}`), which calls
+them directly.
 
 ### Deploying from the machine you develop on
 
