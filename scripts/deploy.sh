@@ -18,6 +18,13 @@ if ! sudo -n -l -u pasta "$receive" >/dev/null 2>&1; then
   exit 2
 fi
 
+# A dependency that is a folder of this machine is not there for the pasta user: the install would fail with the
+# new checkout already in place.
+if git show "$ref:package.json" | grep -qE '"(file|link):'; then
+  echo "$ref depends on a folder of this machine (see package.json): pin it to a tag before deploying" >&2
+  exit 1
+fi
+
 extra=()
 if [ -n "${PASTA_LINK:-}" ]; then
   case "$PASTA_LINK" in *[!A-Za-z0-9./:_-]*) echo "PASTA_LINK may only hold letters, digits and . / : _ -" >&2; exit 1 ;; esac

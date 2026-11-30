@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 # Sets pasta up on a Linux machine as two systemd user services:
-#   pasta            the app, on localhost
+#   pasta            the app, on localhost: the page's port, which is published, and the core's, which never is
 #   pasta-tailscale  a second Tailscale node, named "pasta", that only this user runs. It is what gives the
 #                    app its own address (https://pasta.<tailnet>.ts.net) apart from the machine's.
 # Run it from the checkout, as the user that will own it. It asks for nothing and needs no root, except the
 # one `loginctl` line it prints at the end. Safe to run again after `git pull`.
+# It also makes ~/.pasta (the owner's token, the lock and the log) and the `pasta` command in ~/.local/bin.
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")/.." && pwd)"
@@ -26,7 +27,14 @@ sock="\$XDG_RUNTIME_DIR/pasta-tailscale.sock"
 [ -x "$tailscaled" ] || { echo "tailscaled was not found: install Tailscale first" >&2; exit 1; }
 
 (cd "$here" && "$bun" install --frozen-lockfile --production)
-mkdir -p "$units" "$state" "$HOME/.local/share/pasta"
+mkdir -p "$units" "$state" "$HOME/.local/share/pasta" "$HOME/.local/bin"
+
+# The folder with the owner's token, which the command line reads. Run again, it keeps the token it made.
+"$bun" "$here/src/main.ts" setup >/dev/null
+
+# `pasta list`, `pasta add`, `pasta token create …` for this user, who is the owner.
+printf '#!/bin/sh\nexec "%s" "%s/src/main.ts" "$@"\n' "$bun" "$here" > "$HOME/.local/bin/pasta"
+chmod 755 "$HOME/.local/bin/pasta"
 
 # The full address, once the node is logged in: with it the app sends `http://pasta/` on to the HTTPS page.
 url=""
@@ -44,7 +52,7 @@ After=network-online.target
 
 [Service]
 WorkingDirectory=$here
-ExecStart=$bun $here/src/main.ts
+ExecStart=$bun $here/src/main.ts serve
 Environment=PASTA_PORT=$port
 Environment=PASTA_URL=$url
 Environment=PASTA_LINK=$link
@@ -77,6 +85,7 @@ cat <<EOF
 
 pasta is running on http://127.0.0.1:$port
 ${url:+and served at $url}
+Its command line, for this user only, is ~/.local/bin/pasta: try "pasta help".
 
 If this is the first time, these put it on your tailnet:
 

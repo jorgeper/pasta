@@ -8,7 +8,8 @@ description: Deploy pasta to the server it runs on (this machine, as the `pasta`
 Pasta runs on this machine as two systemd user services of the `pasta` user (`scripts/install.sh` explains them)
 and is served at its tailnet address by that user's own Tailscale node. A deploy replaces `/home/pasta/pasta` with
 a commit from this repository and restarts the app. What people pasted lives in `/home/pasta/.local/share/pasta`
-and is never touched.
+and is never touched. The owner's token, the lock and the core's log are in `/home/pasta/.pasta`, which the
+install makes once and then keeps.
 
 ## Steps
 
@@ -28,6 +29,11 @@ and is never touched.
 
 - Never run `tailscale`. A deploy changes nothing about how the page is published.
 - Never deploy a ref the person did not name. With none named, it is `main`.
+- Only the page's port (7278) is published. The core's (7277) is for the command line and agents on this
+  machine: never suggest publishing it.
+- A ref whose `package.json` depends on a folder of this machine (`file:../spacemonkey`) cannot be deployed:
+  the script refuses it. Say so; pinning it to a tag is the person's call.
+- The core also logs to `/home/pasta/.pasta/logs/core.log`, which only the person can read.
 - `sudo` is only ever used through `scripts/deploy.sh`. If anything else seems to need it, stop and ask.
 
 ## One-time setup
