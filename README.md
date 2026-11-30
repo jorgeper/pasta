@@ -199,7 +199,9 @@ do is one table of methods, and from that table come the service, the command li
 
 Tofu is the look pasta shares with other self-hosted apps: the colours, the bar, buttons, cards, fields, the
 toast, the dialogs, the icons and the fonts (Nunito and JetBrains Mono, served from here, not from another
-site). It is pinned to a tag in `package.json`, so pasta changes only when that tag is moved. `src/web/app.css`
+site). It is pinned to a tag in `package.json`, so pasta changes only when that tag is moved. The page moves
+at tofu's full motion setting unless a person has chosen less in their browser, and pasta's own motion (the
+noodles, the hop when something arrives) follows the same setting. `src/web/app.css`
 holds only what is pasta's own: the layout, the paste box, the live light, the pot, and how Markdown and code
 are drawn.
 

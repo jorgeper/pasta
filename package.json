@@ -21,7 +21,7 @@
     "highlight.js": "^11.12.0",
     "marked": "^18.3.0",
     "spacemonkey": "file:../spacemonkey",
-    "tofu": "github:jorgeper/tofu#v0.3.0",
+    "tofu": "github:jorgeper/tofu#v0.4.0",
     "zod": "^4"
   }
 }
