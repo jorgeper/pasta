@@ -2,10 +2,13 @@
   "name": "pasta",
   "version": "0.1.0",
   "private": true,
+  "bin": {
+    "pasta": "src/main.ts"
+  },
   "type": "module",
   "scripts": {
-    "start": "bun src/main.ts",
-    "dev": "bun --watch src/main.ts",
+    "start": "bun src/main.ts setup && bun src/main.ts serve",
+    "dev": "bun src/main.ts setup && bun --watch src/main.ts serve",
     "test": "bun test",
     "typecheck": "tsc --noEmit"
   },
@@ -17,6 +20,8 @@
     "dompurify": "^3.5.0",
     "highlight.js": "^11.12.0",
     "marked": "^18.3.0",
-    "tofu": "github:jorgeper/tofu#v0.3.0"
+    "spacemonkey": "file:../spacemonkey",
+    "tofu": "github:jorgeper/tofu#v0.3.0",
+    "zod": "^4"
   }
 }

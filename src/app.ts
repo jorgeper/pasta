@@ -1,71 +1,29 @@
-// The HTTP side: the page, the API it uses, and a few plain routes for curl and Shortcuts.
+// The HTTP side, on the page port spacemonkey opens: the page, written here for its first drawing, the API the
+// page and Shortcuts use, and a few plain routes for curl. What each of them does is a method in methods.ts;
+// only an upload and a download, which a call cannot carry, are done here.
 // There is no sign-in. It listens on localhost and is reached through `tailscale serve`, so being on the tailnet
 // is the only key; see the README.
 import { basename, join } from "node:path";
+import { type AppDef, type Caller, type Core, open, RpcError, type RouteCtx, tailscaleIdentity } from "spacemonkey";
 import { bundleCss, iconSvg, themeEarly } from "tofu/server";
-import { COMMON, SLUG_MAX, Store, type Item } from "./store.ts";
+import pkg from "../package.json" with { type: "json" };
+import { cleanName, fileName, methods, Pasta, type Settings, type Who } from "./methods.ts";
+import { COMMON, type Item, type Store, tables } from "./store.ts";
+
+export { SHAPES } from "./methods.ts";
 
 const WEB = join(import.meta.dir, "web");
 
 /** The most text the page itself carries for its first drawing; a fuller scratchpad is fetched for the rest. */
 const BOOT_MAX = 256 * 1024;
 
-/** Text larger than this is kept as a file: it is offered for download instead of being drawn in the page. */
-const TEXT_MAX = 512 * 1024;
-
 /** Types a browser may show in place when a raw link is opened; anything else is downloaded. */
 const INLINE = /^(image\/(png|jpeg|gif|webp|avif|svg\+xml|heic|heif|bmp)|application\/pdf|text\/plain|video\/(mp4|webm|quicktime)|audio\/(mpeg|mp4|ogg|wav|webm))$/;
 
-/** A link's name: lowercase words and digits joined by single dashes. */
-const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
-/** Names the site already uses at its top level. */
-const RESERVED = new Set(["all", "raw", "api", "index", "app", "icon", "manifest", "apple-touch-icon", "fonts"]);
-
-/** What unnamed things' links are called. */
-export const SHAPES = [
-  "fusilli", "rigatoni", "orzo", "penne", "farfalle", "linguine", "orecchiette", "gnocchi", "ravioli", "tortellini",
-  "conchiglie", "rotini", "ziti", "bucatini", "tagliatelle", "pappardelle", "cavatappi", "gemelli", "ditalini", "radiatori",
-];
-/** Names that say nothing about a thing: what a pasted picture or an unnamed file is called. */
-const GENERIC = /^(?:image|img|screenshot|screen-shot|photo|file|blob|untitled|pasted|paste|clipboard|download|pasta)(?:-[a-z]?[0-9][a-z0-9-]*)?$|^[0-9-]+$/;
-
-const EXT: Record<string, string> = {
-  "image/png": "png",
-  "image/jpeg": "jpg",
-  "image/gif": "gif",
-  "image/webp": "webp",
-  "image/avif": "avif",
-  "image/svg+xml": "svg",
-  "image/heic": "heic",
-  "application/pdf": "pdf",
-  "application/json": "json",
-  "text/plain": "txt",
-  "text/markdown": "md",
-  "text/html": "html",
-  "text/csv": "csv",
-};
-
-export interface App {
-  fetch(req: Request, server?: { timeout(req: Request, seconds: number): void }): Promise<Response>;
-  close(): void;
-  store: Store;
-}
-
 const SWAP = `<tofu-icon class="t-caret" name="swap" size="14">${iconSvg("swap")}</tofu-icon>`;
 
-interface Who {
-  login: string | null;
-  name: string | null;
-}
-
-/**
- * Tofu's few lines that set the theme a person chose before the page is first drawn. They are written into the
- * page, and the page's policy names them by their hash, so that nothing else written into a page can run.
- */
-const EARLY = await themeEarly();
-const PAGE_POLICY =
-  `default-src 'self'; script-src 'self' ${EARLY.csp}; ` +
-  "img-src 'self' blob: data:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'";
+/** What a failed call is answered with, by the kind of failure. */
+const STATUS: Record<string, number> = { invalid: 400, not_found: 404, taken: 409, forbidden: 403 };
 
 interface Asset {
   body: string | Uint8Array<ArrayBuffer>;
@@ -73,89 +31,43 @@ interface Asset {
   gzip: Uint8Array<ArrayBuffer> | null;
   type: string;
   etag: string;
+  /** For a page: what may run in it. */
+  policy?: string;
+}
+
+/** The page's files and its policy: made once, when the core starts, and not by a command. */
+interface Site {
+  assets: Map<string, Asset>;
+  template: string;
+  /** Names tofu's few lines in the page by their hash, so that nothing else written into a page can run. */
+  policy: string;
 }
 
 /**
- * `publicUrl` is the full HTTPS address the page is served at. With it, a request that arrives under any other
- * name (the short `http://pasta/`) or over plain HTTP is sent on to it: browsers only let a page use the
- * clipboard over HTTPS, and the certificate is for the full name.
- *
- * `linkBase` is what a shared link starts with, such as `go/pasta` when a golink leads here; without it, links
- * start with the page's own address.
+ * Pasta, as spacemonkey runs it. `url` is the full HTTPS address the page is served at: with it, a request that
+ * arrives under any other name (the short `http://pasta/`) or over plain HTTP is sent on to it, as browsers only
+ * let a page use the clipboard over HTTPS, and the certificate is for the full name. `link` is what a shared
+ * link starts with, such as `go/pasta` when a golink leads here; without it, links start with the page's own
+ * address.
  */
-export async function createApp(dataDir: string, publicUrl?: string, linkBase?: string): Promise<App> {
-  const link = linkBase?.replace(/\/+$/, "") || null;
-  const home = publicUrl ? new URL(publicUrl) : null;
-  const store = new Store(dataDir);
-  const assets = await buildAssets();
+export function pastaDef(settings: Settings): AppDef {
+  const pasta = new Pasta(settings);
+  const { link, home } = pasta;
+  let site: Site | null = null;
 
   /**
-   * Who is asking. `tailscale serve` names the tailnet user behind each request in these headers, and removes
-   * any a client sent itself. A device with no user (a tagged one), or a request from this machine that did not
-   * come through Tailscale, has no login: it sees the common scratchpad only.
+   * Who is asking. `tailscale serve` names the tailnet user behind each request in headers, and removes any a
+   * client sent itself; spacemonkey reads them. A device with no user (a tagged one), or a request from this
+   * machine that did not come through Tailscale, has no login: it sees the common scratchpad only.
    */
-  let unclaimed = true;
-  function who(req: Request): Who {
-    const login = req.headers.get("tailscale-user-login")?.trim().toLowerCase() || null;
-    if (login && unclaimed) {
-      // What was pasted before there were private scratchpads goes to the first person who can be named.
-      store.claim(login);
-      unclaimed = false;
-    }
-    return { login, name: login ? words(req.headers.get("tailscale-user-name")) || login : null };
-  }
-
-  /** The owner a request means: the person's own scratchpad unless it asks for the common one or has no login. */
-  function ownerFor(me: Who, space: string | null): string {
-    return space === "all" || !me.login ? COMMON : me.login;
-  }
-
-  function mayTouch(me: Who, item: Item): boolean {
-    return item.owner === COMMON || item.owner === me.login;
-  }
-
-  // Everyone with the page open, and who they are: told to look again when something they can see changes.
-  const listeners = new Map<ReadableStreamDefaultController<Uint8Array>, string | null>();
-  const encoder = new TextEncoder();
-  function send(chunk: Uint8Array, owner: string | null): void {
-    for (const [c, login] of listeners) {
-      if (owner !== null && owner !== COMMON && owner !== login) continue;
-      try {
-        c.enqueue(chunk);
-      } catch {
-        listeners.delete(c);
-      }
-    }
-  }
-  function changed(...owners: string[]): void {
-    const chunk = encoder.encode("event: change\ndata: {}\n\n");
-    for (const owner of new Set(owners)) send(chunk, owner);
-  }
-  const beat = setInterval(() => send(encoder.encode(": beat\n\n"), null), 20_000);
-
-  function events(me: Who): Response {
-    let mine: ReadableStreamDefaultController<Uint8Array>;
-    const stream = new ReadableStream<Uint8Array>({
-      start(c) {
-        mine = c;
-        listeners.set(c, me.login);
-        c.enqueue(encoder.encode("retry: 2000\n\n"));
-      },
-      cancel() {
-        listeners.delete(mine);
-      },
-    });
-    return new Response(stream, {
-      headers: { "content-type": "text/event-stream", "cache-control": "no-store", "x-accel-buffering": "no" },
-    });
-  }
+  const whoIs = (ctx: RouteCtx): Who => pasta.who(ctx.caller, ctx.core.db);
 
   /**
    * The page, with the scratchpad already in it: the newest thing is drawn, and can be copied, without the page
    * asking for anything more. If the newest is a picture, the browser is told to start fetching it at once.
    */
-  const template = assets.get("/index.html")!.body as string;
-  function page(me: Who, owner: string): Asset {
+  function page(store: Store, me: Who, owner: string): Asset {
+    const { template, policy } = site!;
     const all = store.scratchpad(owner);
     const items: Item[] = [];
     let weight = 0;
@@ -178,11 +90,12 @@ export async function createApp(dataDir: string, publicUrl?: string, linkBase?: 
       .replace("__PRELOAD__", preload)
       .replace("__WHO__", top)
       .replace("__TITLE__", me.login && common ? "Pasta · Everyone" : "Pasta");
-    return make(html, "text/html; charset=utf-8");
+    return { ...make(html, "text/html; charset=utf-8"), policy };
   }
 
   /** One linked thing, on a page of its own: it can be read, copied and downloaded, and nothing else. */
   function sharedPage(item: Item): Asset {
+    const { template, policy } = site!;
     const boot = bootJson({ items: [item], partial: false, shared: true, link });
     const preload = item.stored === "file" && item.mime.startsWith("image/") ? `<link rel="preload" as="image" href="/${item.slug}/raw">\n` : "";
     const html = template
@@ -191,43 +104,17 @@ export async function createApp(dataDir: string, publicUrl?: string, linkBase?: 
       .replace("__PRELOAD__", preload)
       .replace("__WHO__", `<a class="t-brand who" href="/">${liveMark(true)}<span class="t-brand-name">Pasta</span></a>`)
       .replace("__TITLE__", () => escapeHtml(`${item.name ?? item.slug} · Pasta`));
-    return make(html, "text/html; charset=utf-8");
+    return { ...make(html, "text/html; charset=utf-8"), policy };
   }
 
-  /** The name a thing's link is given when none is asked for: from its file name or its first words. */
-  function suggestSlug(item: Item): string {
-    let words = item.name ? item.name.replace(/\.[a-z0-9]{1,5}$/i, "") : "";
-    if (!words && item.text) {
-      const first = item.text.trim().split(/\r?\n/)[0] ?? "";
-      try {
-        const url = new URL(first.trim());
-        words = `${url.hostname.replace(/^www\./, "")} ${url.pathname}`;
-      } catch {
-        words = first.replace(/^[#>*\-\s]+/, "");
-      }
-    }
-    let slug = kebab(words).split("-").slice(0, 6).join("-").slice(0, 40).replace(/-+$/, "");
-    // With no words worth saying (a pasted picture is `image.png`), a pasta shape and a number: `fusilli-417`.
-    if (!slug || GENERIC.test(slug)) {
-      for (let i = 0; i < 20; i++) {
-        const shape = `${SHAPES[Math.floor(Math.random() * SHAPES.length)]}-${2 + Math.floor(Math.random() * 998)}`;
-        if (!store.bySlug(shape)) return shape;
-      }
-      slug = SHAPES[0]!;
-    }
-    if (RESERVED.has(slug)) slug = `${slug}-paste`;
-    return store.freeSlug(slug, item.id);
-  }
-
-  /** Takes whatever was sent and keeps it: text as text, anything else as a file. */
-  async function takeOne(owner: string, bytes: Uint8Array, mime: string, name: string | null): Promise<Item> {
-    const type = (mime.split(";")[0] ?? "").trim().toLowerCase() || "application/octet-stream";
-    const text = type.startsWith("image/") ? null : asText(bytes);
-    if (text !== null) return store.addText(owner, text, name, type.startsWith("text/") || type === "application/json" ? type : "text/plain");
-    return store.addFile(owner, bytes, type, name);
-  }
-
-  async function take(owner: string, req: Request, url: URL, nameFromPath: string | null = null): Promise<Item[]> {
+  /**
+   * Keeps what a request carries: a text body, any other body as a file, or each part of a form. This is the
+   * one thing done here and not by a method: a call carries JSON of 1 MB at most, and an upload may be a
+   * hundred times that. `add` and `put` keep what they are given the same way.
+   */
+  async function take(core: Core, owner: string, req: Request, url: URL, nameFromPath: string | null = null): Promise<Item[]> {
+    const takeOne = (o: string, bytes: Uint8Array, mime: string, name: string | null) => pasta.take(core.db, o, bytes, mime, name);
+    const encoder = new TextEncoder();
     const type = req.headers.get("content-type") ?? "";
     if (type.startsWith("multipart/form-data")) {
       const form = await req.formData();
@@ -249,7 +136,7 @@ export async function createApp(dataDir: string, publicUrl?: string, linkBase?: 
     return [await takeOne(owner, bytes, mime, name ? cleanName(name) : null)];
   }
 
-  function raw(item: Item, download: boolean): Response {
+  function raw(store: Store, item: Item, download: boolean): Response {
     const headers = new Headers({
       "x-content-type-options": "nosniff",
       // Whatever was pasted is never run as a page of this site.
@@ -267,96 +154,76 @@ export async function createApp(dataDir: string, publicUrl?: string, linkBase?: 
     return new Response(Bun.file(store.blobPath(item.id)), { headers });
   }
 
-  async function api(req: Request, url: URL, path: string): Promise<Response> {
+  async function api(req: Request, url: URL, path: string, ctx: RouteCtx): Promise<Response> {
     const method = req.method;
-    const me = who(req);
-    if (path === "/api/events" && method === "GET") return events(me);
+    const { core } = ctx;
+    const me = whoIs(ctx);
+    const store = pasta.store(core.db);
+    /** One of pasta's methods, called as whoever is asking: what it may do to what is decided there. */
+    const call = <T>(name: string, params: object): Promise<T> => core.call(ctx.caller as Caller, name, params) as Promise<T>;
+    if (path === "/api/events" && method === "GET") return ctx.events();
     if (path === "/api/me" && method === "GET") return json(me);
-    const owner = ownerFor(me, url.searchParams.get("space"));
+    const space = url.searchParams.get("space") === "all" ? "all" : "mine";
 
     if (path === "/api/items") {
       if (method === "GET") {
         const archived = url.searchParams.get("archived") === "1";
-        const items = archived ? store.archive(owner, url.searchParams.get("q")?.trim() ?? "") : store.scratchpad(owner);
-        return json({ items });
+        return json({ items: await call("list", { space, archived, q: url.searchParams.get("q") ?? undefined }) });
       }
       if (method === "POST") {
-        const made = await take(owner, req, url);
+        const owner = pasta.ownerFor(me, space);
+        const made = await take(core, owner, req, url);
         if (made.length === 0) return fail(400, "nothing was sent");
-        changed(owner);
+        changed(core, owner);
         return json({ items: made }, 201);
       }
     }
 
-    if (path === "/api/archive-all" && method === "POST") {
-      const n = store.archiveAll(owner);
-      if (n) changed(owner);
-      return json({ archived: n });
-    }
+    if (path === "/api/archive-all" && method === "POST") return json(await call("clear", { space }));
 
     const m = /^\/api\/items\/([a-z0-9]+)(?:\/(raw|archive|restore))?$/.exec(path);
     if (m) {
       const id = m[1]!;
       const action = m[2];
-      const item = store.get(id);
       // Another person's thing is, to this one, not there at all.
-      if (!item || !mayTouch(me, item)) return fail(404, "no such pasta");
-      if (action === "raw" && (method === "GET" || method === "HEAD")) return raw(item, url.searchParams.has("download"));
-      if ((action === "archive" || action === "restore") && method === "POST") {
-        store.setArchived(id, action === "archive");
-        changed(item.owner);
-        return json({ item: store.get(id) });
-      }
+      const item = await call<Item>("get", { id });
+      if (action === "raw" && (method === "GET" || method === "HEAD")) return raw(store, item, url.searchParams.has("download"));
+      if ((action === "archive" || action === "restore") && method === "POST") return json({ item: await call(action, { id }) });
       if (!action && method === "GET") return json({ item });
-      if (!action && method === "DELETE") {
-        store.remove(id);
-        changed(item.owner);
-        return json({ deleted: id });
-      }
+      if (!action && method === "DELETE") return json(await call("delete", { id }));
       if (!action && method === "PATCH") {
         const body = (await req.json().catch(() => null)) as { show?: unknown; space?: unknown; slug?: unknown } | null;
         if (body && "slug" in body) {
           // `true` for a name made from the thing itself, a string for a chosen one, null to take the link away.
-          let slug: string | null;
-          if (body.slug === null) slug = null;
-          else if (body.slug === true) slug = item.slug ?? suggestSlug(item);
-          else if (typeof body.slug === "string") {
-            slug = kebab(body.slug);
-            if (!slug || slug.length > SLUG_MAX || !SLUG.test(slug)) return fail(400, `a link name is words and digits joined by dashes, at most ${SLUG_MAX} long`);
-            if (RESERVED.has(slug)) return fail(400, `“${slug}” is taken by pasta itself`);
-          } else return fail(400, "bad `slug`");
-          // Only what is on everybody's scratchpad can be shared: a person's own stays theirs.
-          if (slug && item.owner !== COMMON) return fail(400, "only pasta on Everyone's scratchpad can have a link");
-          if (!store.setSlug(id, slug)) return fail(409, `“${slug}” is already the link of another pasta`);
-          changed(item.owner);
-          return json({ item: store.get(id) });
+          if (body.slug === null) return json({ item: await call("unlink", { id }) });
+          if (body.slug === true) return json({ item: await call("link", { id }) });
+          if (typeof body.slug === "string") return json({ item: await call("link", { id, name: body.slug }) });
+          return fail(400, "bad `slug`");
         }
         if (body && "space" in body) {
           // Moving a thing between the person's own scratchpad and the common one.
           if (body.space !== "all" && body.space !== "mine") return fail(400, "bad `space`");
-          if (body.space === "mine" && !me.login) return fail(400, "there is no scratchpad of your own without a Tailscale login");
-          const to = ownerFor(me, body.space);
-          store.setOwner(id, to);
-          // Taken to a person's own scratchpad, a thing's link ends.
-          if (to !== COMMON) store.setSlug(id, null);
-          changed(item.owner, to);
-          return json({ item: store.get(id) });
+          return json({ item: await call("move", { id, to: body.space }) });
         }
         const show = body?.show;
-        if (show !== null && (typeof show !== "string" || !/^[a-z]{1,16}$/.test(show))) return fail(400, "bad `show`");
-        store.setShow(id, show);
-        changed(item.owner);
-        return json({ item: store.get(id) });
+        if (show !== null && typeof show !== "string") return fail(400, "bad `show`");
+        return json({ item: await call("show", { id, as: show }) });
       }
     }
     return fail(404, "not found");
   }
 
-  async function fetch(req: Request, server?: { timeout(req: Request, seconds: number): void }): Promise<Response> {
-    const url = new URL(req.url);
-    const path = url.pathname;
-    const method = req.method;
+  /** Everyone who can see this scratchpad is told to look again: what a method does with `emit`. */
+  function changed(core: Core, owner: string): void {
+    core.emit({ type: "change" }, owner === COMMON ? undefined : { person: owner });
+  }
 
+  /**
+   * Asked before anything else on the port, the kit's own `/rpc` included: what pasta never serves, and what it
+   * serves only at its full address.
+   */
+  function gate(req: Request): Response | undefined {
+    const url = new URL(req.url);
     // Tailscale Funnel would put this on the public internet. Never.
     if (req.headers.has("tailscale-funnel-request")) return fail(403, "never served over Tailscale Funnel");
     if (home) {
@@ -364,21 +231,31 @@ export async function createApp(dataDir: string, publicUrl?: string, linkBase?: 
       const name = host.replace(/:\d+$/, "");
       const local = name === "127.0.0.1" || name === "localhost" || name === "[::1]";
       if (!local && (host !== home.host || req.headers.get("x-forwarded-proto") === "http")) {
-        return new Response(null, { status: 308, headers: { location: home.origin + path + url.search, "cache-control": "no-store" } });
+        return new Response(null, { status: 308, headers: { location: home.origin + url.pathname + url.search, "cache-control": "no-store" } });
       }
     }
     // Another site open in the same browser must not be able to paste, archive or delete here.
-    if (method !== "GET" && method !== "HEAD" && !sameSite(req)) return fail(403, "cross-site request refused");
+    if (req.method !== "GET" && req.method !== "HEAD" && !sameSite(req)) return fail(403, "cross-site request refused");
+    return undefined;
+  }
+
+  async function routes(req: Request, ctx: RouteCtx): Promise<Response | undefined> {
+    const url = new URL(req.url);
+    const path = url.pathname;
+    const method = req.method;
+    // `POST /rpc` is spacemonkey's, and it has answered already; nothing else at that address is.
+    const { core } = ctx;
+    const store = pasta.store(core.db);
+    const assets = site!.assets;
 
     try {
-      if (path === "/api/events") server?.timeout(req, 0);
-      if (path.startsWith("/api/")) return await api(req, url, path);
+      if (path.startsWith("/api/")) return await api(req, url, path, ctx);
 
       if (method === "GET" || method === "HEAD") {
         // The person's own scratchpad at `/`, the common one at `/all`.
         if (path === "/" || path === "/all") {
-          const me = who(req);
-          return asset(req, page(me, ownerFor(me, path === "/all" ? "all" : "mine")), "private, no-cache");
+          const me = whoIs(ctx);
+          return asset(req, page(store, me, pasta.ownerFor(me, path === "/all" ? "all" : "mine")), "private, no-cache");
         }
         const a = assets.get(path);
         // The script's later pieces and the fonts are named by what is in them, and the first piece by `?v=`: all
@@ -386,8 +263,8 @@ export async function createApp(dataDir: string, publicUrl?: string, linkBase?: 
         if (a) return asset(req, a, url.searchParams.has("v") || /^\/(chunk-|fonts\/)/.test(path) ? "public, max-age=31536000, immutable" : "no-cache");
         // For a terminal: `curl https://pasta…/raw` prints the newest thing on the scratchpad (`/all/raw`, the common one).
         if (path === "/raw" || path === "/all/raw") {
-          const item = store.latest(ownerFor(who(req), path === "/raw" ? "mine" : "all"));
-          return item ? raw(item, false) : fail(404, "the scratchpad is empty");
+          const item = store.latest(pasta.ownerFor(whoIs(ctx), path === "/raw" ? "mine" : "all"));
+          return item ? raw(store, item, false) : fail(404, "the scratchpad is empty");
         }
         // A shared link, `/<slug>`, to one thing on everybody's scratchpad (or in its archive).
         // A browser gets a page; a terminal, and `/<slug>/raw`, get the thing itself.
@@ -396,7 +273,7 @@ export async function createApp(dataDir: string, publicUrl?: string, linkBase?: 
           const item = store.bySlug(linked[1]!.toLowerCase());
           if (!item || item.owner !== COMMON) return fail(404, "no such link");
           const browser = /\btext\/html\b/.test(req.headers.get("accept") ?? "");
-          if (linked[2] || !browser) return raw(item, url.searchParams.has("download"));
+          if (linked[2] || !browser) return raw(store, item, url.searchParams.has("download"));
           return asset(req, sharedPage(item), "private, no-cache");
         }
       }
@@ -404,35 +281,56 @@ export async function createApp(dataDir: string, publicUrl?: string, linkBase?: 
       // `…/all` and `…/all/` for the common scratchpad.
       const put = method === "PUT" ? /^\/(all\/)?([^/]+)$/.exec(path) : null;
       if ((method === "POST" && (path === "/" || path === "/all")) || put) {
-        const owner = ownerFor(who(req), path === "/all" || put?.[1] ? "all" : "mine");
+        const owner = pasta.ownerFor(whoIs(ctx), path === "/all" || put?.[1] ? "all" : "mine");
         const name = put ? cleanName(decodeURIComponent(put[2]!)) : null;
-        const made = await take(owner, req, url, name);
+        const made = await take(core, owner, req, url, name);
         if (made.length === 0) return fail(400, "nothing was sent");
-        changed(owner);
+        changed(core, owner);
         const base = `${req.headers.get("x-forwarded-proto") ?? url.protocol.replace(":", "")}://${req.headers.get("host") ?? url.host}`;
         return new Response(made.map((i) => `${base}/api/items/${i.id}/raw\n`).join(""), { status: 201 });
       }
       return fail(404, "not found");
     } catch (err) {
-      console.error(err);
+      // A method's refusal is the caller's to read; anything else is ours.
+      if (err instanceof RpcError && STATUS[err.code]) return fail(STATUS[err.code]!, err.message);
+      if (!(err instanceof RpcError)) console.error(err);
       return fail(500, "something went wrong");
     }
   }
 
   return {
-    fetch,
-    store,
-    close() {
-      clearInterval(beat);
-      for (const c of listeners.keys()) {
-        try {
-          c.close();
-        } catch {}
-      }
-      listeners.clear();
-      store.close();
+    name: "pasta",
+    version: pkg.version,
+    about: "A scratchpad for your own devices: paste text, a picture or a file on one and copy it on another.",
+    // The page's port is the one that is published, and the one PASTA_PORT has always meant. The core's, for the
+    // command line and agents on this machine, is the one before it, and is never published.
+    port: 7277,
+    pagePort: 7278,
+    env: { port: "PASTA_CORE_PORT", pagePort: "PASTA_PORT" },
+    store: join(settings.dataDir, "pasta.db"),
+    migrations: [tables],
+    maxBody: pasta.maxBytes,
+    methods: methods(pasta),
+    identify: tailscaleIdentity("member", { nobody: "guest" }),
+    gate,
+    routes,
+    async started() {
+      site = await buildSite();
     },
   };
+}
+
+export interface App {
+  fetch(req: Request, server?: { timeout(req: Request, seconds: number): void }): Promise<Response>;
+  close(): void;
+  store: Store;
+}
+
+/** Pasta with no ports, keeping things in `dataDir`: what the tests ask. */
+export async function createApp(dataDir: string, publicUrl?: string, linkBase?: string): Promise<App> {
+  const def = pastaDef({ dataDir, url: publicUrl, link: linkBase });
+  const opened = await open(def, dataDir);
+  return { fetch: opened.fetch, close: opened.stop, store: new Pasta({ dataDir }).store(opened.core.db) };
 }
 
 /**
@@ -440,7 +338,13 @@ export async function createApp(dataDir: string, publicUrl?: string, linkBase?: 
  * first answer alone. The script is bundled from TypeScript in pieces: a small one that makes the page work, and
  * the Markdown and code-colouring libraries, which the page fetches afterwards.
  */
-async function buildAssets(): Promise<Map<string, Asset>> {
+async function buildSite(): Promise<Site> {
+  // Tofu's few lines that set the theme a person chose before the page is first drawn. They are written into the
+  // page, and the page's policy names them by their hash.
+  const EARLY = await themeEarly();
+  const policy =
+    `default-src 'self'; script-src 'self' ${EARLY.csp}; ` +
+    "img-src 'self' blob: data:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'";
   const built = await Bun.build({ entrypoints: [join(WEB, "app.ts")], target: "browser", format: "esm", splitting: true, minify: true });
   if (!built.success) throw new AggregateError(built.logs, "the page's script did not build");
   const assets = new Map<string, Asset>();
@@ -462,12 +366,12 @@ async function buildAssets(): Promise<Map<string, Asset>> {
     .replace("__CSS__", () => css)
     // Each of tofu's icons is drawn into the page here, so it is there before the script that would draw it.
     .replace(/(<tofu-icon\b[^>]*\bname="([a-z-]+)"[^>]*>)<\/tofu-icon>/g, (_, open: string, name: string) => `${open}${iconSvg(name as Parameters<typeof iconSvg>[0])}</tofu-icon>`);
-  assets.set("/index.html", make(html, "text/html; charset=utf-8"));
+  assets.set("/index.html", { ...make(html, "text/html; charset=utf-8"), policy });
   assets.set("/icon.svg", make(await Bun.file(join(WEB, "icon.svg")).text(), "image/svg+xml"));
   // An iPhone's home screen cannot draw an SVG: it wants a square PNG, and rounds the corners itself.
   assets.set("/apple-touch-icon.png", make(await Bun.file(join(WEB, "apple-touch-icon.png")).bytes(), "image/png"));
   assets.set("/manifest.webmanifest", make(await Bun.file(join(WEB, "manifest.webmanifest")).text(), "application/manifest+json"));
-  return assets;
+  return { assets, template: html, policy };
 }
 
 /**
@@ -498,7 +402,7 @@ function asset(req: Request, a: Asset, cache: string): Response {
     "x-content-type-options": "nosniff",
     "referrer-policy": "no-referrer",
   });
-  if (a.type.startsWith("text/html")) headers.set("content-security-policy", PAGE_POLICY);
+  if (a.policy) headers.set("content-security-policy", a.policy);
   if (req.headers.get("if-none-match") === a.etag) return new Response(null, { status: 304, headers });
   if (a.gzip && /\bgzip\b/.test(req.headers.get("accept-encoding") ?? "")) {
     headers.set("content-encoding", "gzip");
@@ -541,16 +445,6 @@ function escapeHtml(s: string): string {
   return s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 }
 
-/** Any words as a link's name: `Notes for Tuesday!` becomes `notes-for-tuesday`. */
-export function kebab(words: string): string {
-  return words
-    .normalize("NFKD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "");
-}
-
 function json(body: unknown, status = 200): Response {
   return Response.json(body, { status, headers: { "cache-control": "no-store" } });
 }
@@ -571,43 +465,6 @@ function sameSite(req: Request): boolean {
   } catch {
     return false;
   }
-}
-
-/** The bytes as text, when they are text: small enough, valid UTF-8, and nothing a text file would not hold. */
-function asText(bytes: Uint8Array): string | null {
-  if (bytes.length > TEXT_MAX) return null;
-  if (bytes.includes(0)) return null;
-  try {
-    return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
-  } catch {
-    return null;
-  }
-}
-
-/** A header's words. Tailscale sends a name with letters outside ASCII in the mail-header encoding. */
-function words(value: string | null): string {
-  if (!value) return "";
-  return value
-    .replace(/=\?utf-8\?q\?(.*?)\?=/gi, (_, q: string) => {
-      try {
-        return decodeURIComponent(q.replace(/_/g, " ").replace(/%/g, "%25").replace(/=([0-9a-f]{2})/gi, "%$1"));
-      } catch {
-        return q;
-      }
-    })
-    .trim()
-    .slice(0, 100);
-}
-
-function cleanName(name: string): string {
-  const base = name.split(/[\\/]/).pop() ?? "";
-  // eslint-disable-next-line no-control-regex
-  return base.replace(/[\x00-\x1f\x7f]/g, "").slice(0, 200) || "file";
-}
-
-export function fileName(item: Item): string {
-  if (item.name) return item.name;
-  return `pasta-${item.id.slice(0, 6)}.${EXT[item.mime] ?? (item.stored === "text" ? "txt" : "bin")}`;
 }
 
 function dispositionName(name: string): string {

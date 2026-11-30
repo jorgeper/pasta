@@ -1,5 +1,6 @@
-// What is kept: one row per pasted thing in SQLite, and one file per upload next to it.
-import { Database } from "bun:sqlite";
+// What is kept: one row per pasted thing in SQLite, and one file per upload next to it. The database is the
+// core's own (spacemonkey opens it); this is what pasta keeps in it.
+import type { Database } from "bun:sqlite";
 import { mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { randomBytes } from "node:crypto";
@@ -42,46 +43,47 @@ function newId(): string {
   return out;
 }
 
-export class Store {
-  private db: Database;
-  private blobs: string;
+/**
+ * The table, as the store's first migration. It meets whatever is there: nothing, the table as it is now, or
+ * one from before there were private scratchpads or links, which is given the columns it lacks.
+ */
+export function tables(db: Database): void {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS items (
+      seq INTEGER PRIMARY KEY AUTOINCREMENT,
+      id TEXT NOT NULL UNIQUE,
+      created INTEGER NOT NULL,
+      archived INTEGER,
+      stored TEXT NOT NULL,
+      mime TEXT NOT NULL,
+      name TEXT,
+      size INTEGER NOT NULL,
+      text TEXT,
+      show TEXT,
+      owner TEXT NOT NULL DEFAULT ''
+    )`);
+  const columns = db.query("PRAGMA table_info(items)").all() as { name: string }[];
+  if (!columns.some((c) => c.name === "owner")) {
+    db.exec("ALTER TABLE items ADD COLUMN owner TEXT NOT NULL DEFAULT ''");
+    db.query("UPDATE items SET owner = ?").run(UNCLAIMED);
+  }
+  if (!columns.some((c) => c.name === "slug")) db.exec("ALTER TABLE items ADD COLUMN slug TEXT");
+  db.exec("CREATE INDEX IF NOT EXISTS items_owner ON items (owner, archived)");
+  db.exec("CREATE UNIQUE INDEX IF NOT EXISTS items_slug ON items (slug)");
+}
 
-  constructor(dir: string) {
-    this.blobs = join(dir, "blobs");
-    mkdirSync(this.blobs, { recursive: true });
-    this.db = new Database(join(dir, "pasta.db"), { create: true });
-    this.db.exec("PRAGMA journal_mode = WAL");
-    this.db.exec(`
-      CREATE TABLE IF NOT EXISTS items (
-        seq INTEGER PRIMARY KEY AUTOINCREMENT,
-        id TEXT NOT NULL UNIQUE,
-        created INTEGER NOT NULL,
-        archived INTEGER,
-        stored TEXT NOT NULL,
-        mime TEXT NOT NULL,
-        name TEXT,
-        size INTEGER NOT NULL,
-        text TEXT,
-        show TEXT,
-        owner TEXT NOT NULL DEFAULT ''
-      )`);
-    const columns = this.db.query("PRAGMA table_info(items)").all() as { name: string }[];
-    if (!columns.some((c) => c.name === "owner")) {
-      this.db.exec("ALTER TABLE items ADD COLUMN owner TEXT NOT NULL DEFAULT ''");
-      this.db.query("UPDATE items SET owner = ?").run(UNCLAIMED);
-    }
-    if (!columns.some((c) => c.name === "slug")) this.db.exec("ALTER TABLE items ADD COLUMN slug TEXT");
-    this.db.exec("CREATE INDEX IF NOT EXISTS items_owner ON items (owner, archived)");
-    this.db.exec("CREATE UNIQUE INDEX IF NOT EXISTS items_slug ON items (slug)");
+/** The items in `db`, which the core opens and closes, and the uploads in the folder `blobs`. */
+export class Store {
+  constructor(
+    private db: Database,
+    private blobs: string,
+  ) {
+    mkdirSync(blobs, { recursive: true });
   }
 
   /** What was pasted before private scratchpads existed becomes this person's. True if there was any. */
   claim(owner: string): boolean {
     return this.db.query("UPDATE items SET owner = ? WHERE owner = ?").run(owner, UNCLAIMED).changes > 0;
-  }
-
-  close(): void {
-    this.db.close();
   }
 
   blobPath(id: string): string {
