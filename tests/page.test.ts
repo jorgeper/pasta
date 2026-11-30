@@ -1,4 +1,4 @@
-// How the page moves: tofu's motion setting, at full unless the person chose less.
+// How the page moves (tofu's motion setting, at full unless the person chose less) and its settings.
 import { expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -18,6 +18,23 @@ test("the page starts at tofu's full motion, a person's own choice is applied be
   expect(css).toMatch(/\[data-motion="?reduced"?\][^{]*\.wave/);
   const js = await (await app.fetch(new Request("http://pasta.test/app.js"))).text();
   expect(js).toContain("tofu-motion");
+  app.close();
+  rmSync(dir, { recursive: true, force: true });
+});
+
+test("the settings are in the page: a theme choice, and the versions of pasta, tofu and spacemonkey that are installed", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "pasta-test-"));
+  const app = await createApp(dir);
+  const html = await (await app.fetch(new Request("http://pasta.test/"))).text();
+  expect(html).toMatch(/<button[^>]*id="settings"[^>]*>/);
+  for (const choice of ["system", "light", "dark"]) expect(html).toContain(`data-theme-choice="${choice}"`);
+  // A library's version is the tag it is pinned to.
+  const pkg = (await Bun.file(join(import.meta.dir, "..", "package.json")).json()) as { version: string; dependencies: Record<string, string> };
+  const said = (name: string) => new RegExp(`id="v-${name}">([^<]*)<`).exec(html)![1];
+  expect(said("pasta")).toBe(pkg.version);
+  expect(pkg.dependencies.tofu).toEndWith(`#v${said("tofu")}`);
+  expect(pkg.dependencies.spacemonkey).toEndWith(`#v${said("spacemonkey")}`);
+  expect(html).not.toContain("__VERSION_");
   app.close();
   rmSync(dir, { recursive: true, force: true });
 });

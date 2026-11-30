@@ -5,7 +5,8 @@
 //   agent   whoever holds an access token: Everyone's only, and only to add and to read
 //   owner   the command line on this machine: everything, and `--for <login>` to act on a person's scratchpad
 import type { Database } from "bun:sqlite";
-import { basename, isAbsolute, join } from "node:path";
+import { existsSync, readFileSync } from "node:fs";
+import { basename, dirname, isAbsolute, join } from "node:path";
 import { type Caller, type Ctx, method, RpcError, type Table } from "spacemonkey";
 import { z } from "zod";
 import { COMMON, type Item, SLUG_MAX, Store } from "./store.ts";
@@ -41,6 +42,36 @@ const EXT: Record<string, string> = {
   "text/html": "html",
   "text/csv": "csv",
 };
+
+/** The versions of pasta and of the two libraries it stands on. */
+export interface Versions {
+  pasta: string;
+  tofu: string;
+  spacemonkey: string;
+}
+
+/** The package.json nearest above `file`: the package that file belongs to. */
+function manifestAbove(file: string): { version?: string; dependencies?: Record<string, string> } {
+  for (let dir = dirname(file); dir !== dirname(dir); dir = dirname(dir)) {
+    const manifest = join(dir, "package.json");
+    if (existsSync(manifest)) return JSON.parse(readFileSync(manifest, "utf8")) as { version?: string; dependencies?: Record<string, string> };
+  }
+  return {};
+}
+
+let known: Versions | null = null;
+/**
+ * Pasta's version is its own package.json's. A library's is the tag pasta pins it to (`…/tofu#v0.4.0`), which
+ * is what a release is called; a library taken from a folder, while it is being changed, has no tag, and gives
+ * the version its own package.json says.
+ */
+export function versions(): Versions {
+  if (known) return known;
+  const own = manifestAbove(import.meta.path);
+  const of = (name: string, entry: string): string =>
+    /#v(\d+\.\d+\.\d+\S*)$/.exec(own.dependencies?.[name] ?? "")?.[1] ?? manifestAbove(Bun.resolveSync(entry, import.meta.dir)).version ?? "unknown";
+  return (known = { pasta: own.version ?? "unknown", tofu: of("tofu", "tofu/server"), spacemonkey: of("spacemonkey", "spacemonkey") });
+}
 
 /** Who is asking, as pasta sees them: a login for a person Tailscale names, none for anyone else. */
 export interface Who {
@@ -163,6 +194,13 @@ export function methods(pasta: Pasta): Table {
   };
 
   return {
+    versions: method({
+      about: "The versions of pasta and of tofu and spacemonkey, which it is built on.",
+      who: ["member", "guest", "agent"],
+      run: () => versions(),
+      show: (v: Versions) => `pasta ${v.pasta}\ntofu ${v.tofu}\nspacemonkey ${v.spacemonkey}`,
+    }),
+
     list: method({
       about: "What is on a scratchpad, newest first, or in its pantry (the archive).",
       who: ["member", "guest", "agent"],

@@ -711,6 +711,18 @@ pre.raw {
 
 .shared .composer,
 .shared .t-nav,
-.shared #archive-all {
+.shared #archive-all,
+.shared #settings {
   display: none;
+}
+
+/* ---------- The settings: tofu's groups and rows, in place of the paste box and the list ---------- */
+
+.settings .composer,
+.settings #empty {
+  display: none;
+}
+
+.settings-page {
+  padding-top: var(--t-4);
 }

@@ -1,7 +1,7 @@
 // The page. Two views of the same list of things, newest first: the scratchpad and the
 // archive. Pasting anywhere adds a thing; every thing has Copy as its first button.
 // The look, the toast, the dialogs and the icons are tofu's; importing it also sets the theme and draws <tofu-icon>.
-import { applyMotion, ask, askText, copy, getMotion, icon, toast } from "tofu";
+import { applyMotion, ask, askText, copy, getMotion, getTheme, icon, setTheme, type Theme, toast } from "tofu";
 
 // Pasta moves at tofu's full setting unless the person has chosen less in this browser. The page says so itself
 // (`data-motion` in index.html); tofu's script, having no choice to apply, takes that away, and this puts it back.
@@ -24,7 +24,7 @@ interface Item {
   slug: string | null;
 }
 
-type View = "pad" | "archive";
+type View = "pad" | "archive" | "settings";
 
 const KINDS: Kind[] = ["text", "link", "markdown", "code"];
 const KIND_NAME: Record<Kind, string> = { text: "Text", link: "Link", markdown: "Markdown", code: "Code" };
@@ -83,7 +83,8 @@ function arrived(): void {
 
 /** `told`: the server said something changed, so what is new came from elsewhere. */
 async function load(told = false): Promise<void> {
-  if (shared) return;
+  // The settings show nothing of the scratchpad: it is read again on the way back.
+  if (shared || view === "settings") return;
   const mine = ++loads;
   const wanted = view;
   const q = `?space=${space}${view === "archive" ? `&archived=1&q=${encodeURIComponent(search.value.trim())}` : ""}`;
@@ -914,10 +915,14 @@ function oops(words: string): void {
   toast(words, { tone: "bad", ms: 4000 });
 }
 
-// ---------- the two views
+// ---------- the views: the scratchpad, the pantry, and the settings
 
 function show(next: View): void {
   view = next;
+  app.classList.toggle("settings", view === "settings");
+  $("settings-page").hidden = view !== "settings";
+  list.hidden = view === "settings";
+  $("settings").setAttribute("aria-pressed", String(view === "settings"));
   items = [];
   for (const have of cards.values()) have.el.remove();
   cards.clear();
@@ -935,6 +940,22 @@ function show(next: View): void {
 
 $("tab-pad").addEventListener("click", () => show("pad"));
 $("tab-archive").addEventListener("click", () => show("archive"));
+// The gear opens the settings, and pressed again goes back to the scratchpad.
+$("settings").addEventListener("click", () => show(view === "settings" ? "pad" : "settings"));
+
+// ---------- settings: the theme, kept by tofu in this browser, and what versions are running
+
+function drawTheme(): void {
+  const theme = getTheme();
+  for (const b of $("theme-seg").querySelectorAll<HTMLButtonElement>("button")) b.setAttribute("aria-pressed", String(b.dataset.themeChoice === theme));
+}
+$("theme-seg").addEventListener("click", (e) => {
+  const choice = (e.target as HTMLElement).closest<HTMLButtonElement>("button")?.dataset.themeChoice;
+  if (choice) setTheme(choice as Theme);
+});
+// Tofu says so whenever the theme is chosen, here or in another part of the page.
+addEventListener("tofu-theme", drawTheme);
+drawTheme();
 archiveAll.addEventListener("click", () => {
   items = [];
   render();

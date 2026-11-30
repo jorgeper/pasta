@@ -29,6 +29,7 @@ __FONT____PRELOAD__<style>__CSS__</style>
       </div>
       <div class="t-bar-end">
         <button class="t-btn bar-act" id="archive-all" type="button" title="Shelve all the pasta" hidden><span class="lbl">Shelve all</span><tofu-icon name="archive"></tofu-icon></button>
+        <button class="t-btn icon quiet" id="settings" type="button" title="Settings" aria-label="Settings" aria-pressed="false"><tofu-icon name="settings"></tofu-icon></button>
       </div>
     </div>
   </header>
@@ -49,6 +50,30 @@ __FONT____PRELOAD__<style>__CSS__</style>
   <main class="scroll" id="scroll">
     <div class="t-page t-stack list" id="list"></div>
     <div class="t-empty" id="empty" hidden></div>
+    <div class="t-page settings-page" id="settings-page" hidden>
+      <section class="t-group">
+        <h2 class="t-group-title">Appearance</h2>
+        <div class="t-group-body">
+          <div class="t-row">
+            <span class="t-row-main">Theme</span>
+            <div class="t-seg small" role="group" aria-label="Theme" id="theme-seg">
+              <button type="button" data-theme-choice="system" aria-pressed="false">Auto</button>
+              <button type="button" data-theme-choice="light" aria-pressed="false">Light</button>
+              <button type="button" data-theme-choice="dark" aria-pressed="false">Dark</button>
+            </div>
+          </div>
+        </div>
+        <p class="t-group-foot">Auto follows this device. The choice is kept in this browser.</p>
+      </section>
+      <section class="t-group">
+        <h2 class="t-group-title">About</h2>
+        <div class="t-group-body">
+          <div class="t-row"><span class="t-row-main">Pasta</span><span class="t-row-value" id="v-pasta">__VERSION_PASTA__</span></div>
+          <div class="t-row"><span class="t-row-main">Tofu<small class="t-row-sub">The look</small></span><span class="t-row-value" id="v-tofu">__VERSION_TOFU__</span></div>
+          <div class="t-row"><span class="t-row-main">Spacemonkey<small class="t-row-sub">The service, the command line and the tools</small></span><span class="t-row-value" id="v-spacemonkey">__VERSION_SPACEMONKEY__</span></div>
+        </div>
+      </section>
+    </div>
   </main>
 </div>
 <script type="application/json" id="boot">__BOOT__</script>
