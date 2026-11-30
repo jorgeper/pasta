@@ -431,14 +431,27 @@ pre.raw {
 }
 
 .md h1 {
-  font-size: 1.3em;
+  font-size: 1.45em;
 }
 
 .md h2 {
-  font-size: 1.18em;
+  font-size: 1.25em;
 }
 
-.md h3,
+.md h3 {
+  font-size: 1.1em;
+}
+
+/* The big ones are titles, in tofu's thin title font; the small ones stay bold, since thin words that small are
+   hard to read. */
+.md h1,
+.md h2,
+.md h3 {
+  font-family: var(--t-font-title);
+  font-weight: var(--t-title-weight);
+  letter-spacing: -0.02em;
+}
+
 .md h4,
 .md h5,
 .md h6 {
@@ -484,11 +497,18 @@ pre.raw {
   font-size: var(--t-text-md);
 }
 
+/* A cell breaks a long word only when it must, so a column is never squeezed to a letter's width by a long
+   address beside it; a table too wide for the card is scrolled. */
 .md th,
 .md td {
   padding: var(--t-1) 10px;
   border-bottom: 0.5px solid var(--t-hair);
   text-align: left;
+  overflow-wrap: break-word;
+}
+
+.md th {
+  white-space: nowrap;
 }
 
 .hljs-keyword,
