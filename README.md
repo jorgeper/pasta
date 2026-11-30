@@ -7,7 +7,7 @@ machine of yours, and being on your tailnet is the only key.
 It exists to replace emailing things to yourself.
 
 <p>
-  <img src="docs/screenshot.png" alt="The scratchpad on a laptop: a paste box, then a code snippet, a Markdown note and a link, each with Copy, Download and Archive" width="68%">
+  <img src="docs/screenshot.png" alt="The scratchpad on a laptop: a paste box, then a code snippet, a Markdown note and a link, each with Copy, Download and Shelve" width="68%">
   <img src="docs/phone.png" alt="The same scratchpad on a phone" width="26%" align="top">
 </p>
 
@@ -149,9 +149,15 @@ links in that form.
 
 ## How it is built
 
-Bun and TypeScript, with three dependencies, all for drawing previews in the browser
-([marked](https://github.com/markedjs/marked), [DOMPurify](https://github.com/cure53/DOMPurify),
-[highlight.js](https://highlightjs.org)).
+Bun and TypeScript, with four dependencies, all for the page: [tofu](https://github.com/jorgeper/tofu) for its
+look, and three for drawing previews ([marked](https://github.com/markedjs/marked),
+[DOMPurify](https://github.com/cure53/DOMPurify), [highlight.js](https://highlightjs.org)).
+
+Tofu is the look pasta shares with other self-hosted apps: the colours, the bar, buttons, cards, fields, the
+toast, the dialogs, the icons and the fonts (Nunito and JetBrains Mono, served from here, not from another
+site). It is pinned to a tag in `package.json`, so pasta changes only when that tag is moved. `src/web/app.css`
+holds only what is pasta's own: the layout, the paste box, the live light, the pot, and how Markdown and code
+are drawn.
 
 | | |
 |---|---|
@@ -159,11 +165,11 @@ Bun and TypeScript, with three dependencies, all for drawing previews in the bro
 | `src/app.ts` | the HTTP side: the page, the API, the routes for `curl` |
 | `src/store.ts` | SQLite for items and text, one file on disk per upload |
 | `src/detect.ts` | guesses whether text is a link, Markdown, code or plain words |
-| `src/web/` | the page: `index.html`, `app.css`, `app.ts`, and `render.ts` for Markdown and code |
+| `src/web/` | the page: `index.html`, `app.css` (pasta's own styles, on top of tofu's), `app.ts`, and `render.ts` for Markdown and code |
 | `scripts/` | `install.sh` for a server; `deploy.sh` and its receiver for the setup described below |
 
-The page is made to be usable from its first response. It carries its own styles and the scratchpad's contents,
-so the paste box and the newest item need nothing more. The script comes in two pieces: a small one that makes
+The page is made to be usable from its first response. It carries its own styles (tofu's and pasta's, bundled
+into one sheet at startup) and the scratchpad's contents, so the paste box and the newest item need nothing more. The script comes in two pieces: a small one that makes
 the page work, and the Markdown and code-colouring libraries, fetched afterwards.
 
 ### The API

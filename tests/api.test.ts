@@ -51,6 +51,42 @@ test("the page and its files are served", async () => {
   expect((await ask(`/${piece![0]}`)).status).toBe(200);
 });
 
+test("the page carries tofu's styles, its fonts come from here, and only its own script runs", async () => {
+  const page = await ask("/");
+  const html = await page.text();
+  const css = /<style>(.*?)<\/style>/s.exec(html)![1]!;
+  // Tofu's tokens and pasta's own are both in the one sheet.
+  expect(css).toContain("--t-bg:");
+  expect(css).toContain("--noodle:");
+  // Every font is a file of this site, named by what is in it and kept for good; none is written into the page.
+  const fonts = [...css.matchAll(/url\(([^)]*\.woff2)\)/g)].map((m) => m[1]!);
+  expect(fonts.length).toBeGreaterThan(1);
+  expect(fonts.every((f) => /^\/fonts\/[a-z0-9-]+\.woff2$/.test(f))).toBe(true);
+  expect(css).not.toContain("data:font");
+  expect(html).not.toContain("fonts.googleapis.com");
+  const font = await app.fetch(new Request(at + fonts[0], { headers: { "accept-encoding": "gzip" } }));
+  expect(font.status).toBe(200);
+  expect(font.headers.get("content-type")).toBe("font/woff2");
+  expect(font.headers.get("cache-control")).toContain("immutable");
+  expect(font.headers.get("content-encoding")).toBeNull();
+  expect(new TextDecoder().decode((await font.bytes()).slice(0, 4))).toBe("wOF2");
+  // The font most words are in is asked for with the page.
+  expect(html).toMatch(/<link rel="preload" as="font" type="font\/woff2" href="\/fonts\/nunito-latin-[a-z0-9-]+\.woff2" crossorigin>/);
+  // The theme is set before the page is drawn by a few lines in the page, which its policy names by their hash.
+  const early = /<script>(.*?)<\/script>/s.exec(html)![1]!;
+  expect(early).toContain("tofu-theme");
+  const hash = new Bun.CryptoHasher("sha256").update(early).digest("base64");
+  expect(page.headers.get("content-security-policy")).toContain(`script-src 'self' 'sha256-${hash}'`);
+  // Tofu sets the browser's colour itself.
+  expect(html).not.toContain('name="theme-color"');
+  // "fonts" is the site's own, not a link's name.
+  const made = await ask("/api/items", { method: "POST", headers: { "content-type": "text/plain" }, body: "fonts" });
+  const id = ((await made.json()) as any).items[0].id as string;
+  const named = await ask(`/api/items/${id}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ slug: "fonts" }) });
+  expect(named.status).toBe(400);
+  await ask(`/api/items/${id}`, { method: "DELETE" });
+});
+
 test("text goes on the scratchpad, comes back raw, and is archived and restored", async () => {
   const made = await ask("/api/items", { method: "POST", headers: { "content-type": "text/plain" }, body: "héllo wörld" });
   expect(made.status).toBe(201);

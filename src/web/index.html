@@ -3,63 +3,57 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
-<meta name="color-scheme" content="dark light">
-<meta name="theme-color" content="#1c1c1e" media="(prefers-color-scheme: dark)">
-<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black">
 <meta name="apple-mobile-web-app-title" content="Pasta">
 <meta name="format-detection" content="telephone=no">
 <title>__TITLE__</title>
+<script>__EARLY__</script>
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
-__PRELOAD__<style>__CSS__</style>
+__FONT____PRELOAD__<style>__CSS__</style>
 <script type="module" src="/app.js?v=__V__"></script>
 </head>
 <body>
 <div class="app pad" id="app">
-  <header class="bar">
-    <div class="bar-in">
+  <!-- Tofu's bar, written here and not drawn by <tofu-shell>: it is in the page's first answer, its name is the
+       switch between scratchpads, and its picture is the live light. -->
+  <header class="t-bar compact">
+    <div class="t-bar-in">
       __WHO__
-      <div class="seg" role="tablist" aria-label="View">
-        <button class="seg-btn on" id="tab-pad" type="button" role="tab" aria-selected="true">Scratchpad</button>
-        <button class="seg-btn" id="tab-archive" type="button" role="tab" aria-selected="false">Pantry</button>
+      <div class="t-seg t-nav" role="tablist" aria-label="View">
+        <button id="tab-pad" type="button" role="tab" aria-selected="true">Scratchpad</button>
+        <button id="tab-archive" type="button" role="tab" aria-selected="false">Pantry</button>
       </div>
-      <button class="pillbtn bar-act" id="archive-all" type="button" title="Shelve all the pasta" hidden><span class="lbl">Shelve all</span><svg class="ico" viewBox="0 0 24 24" width="19" height="19" aria-hidden="true"><path d="M4 8h16v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2zM3 4h18v4H3zM10 12h4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+      <div class="t-bar-end">
+        <button class="t-btn bar-act" id="archive-all" type="button" title="Shelve all the pasta" hidden><span class="lbl">Shelve all</span><tofu-icon name="archive"></tofu-icon></button>
+      </div>
     </div>
   </header>
-  <div class="offline" id="offline" role="status" hidden>Reconnecting…</div>
+  <div class="t-banner strip" id="offline" role="status" hidden>Reconnecting…</div>
   <div class="composer" id="composer">
     <div class="inputs" id="pad-inputs">
-      <button class="add" id="add" type="button" title="Add a file or photo" aria-label="Add a file or photo">
-        <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
-      </button>
-      <input class="picker" id="picker" type="file" multiple>
+      <button class="t-btn icon add" id="add" type="button" title="Add a file or photo" aria-label="Add a file or photo"><tofu-icon name="add" size="22"></tofu-icon></button>
+      <input id="picker" type="file" multiple hidden>
       <div class="pill">
         <textarea id="box" rows="3" autofocus placeholder="Throw some pasta in the pot…" aria-label="Paste or type" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea>
-        <button class="send" id="send" type="button" title="Paste from the clipboard" aria-label="Paste from the clipboard">
-          <svg class="i-paste" viewBox="0 0 24 24" width="19" height="19" aria-hidden="true"><path d="M9 4.5h6M9.5 3h5a1 1 0 0 1 1 1v1.5h-7V4a1 1 0 0 1 1-1zM8.5 4.5H7a2 2 0 0 0-2 2V19a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V6.500a2 2 0 0 0-2-2h-1.500" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-          <svg class="i-send" viewBox="0 0 24 24" width="19" height="19" aria-hidden="true"><path d="M12 19V6M6 11.500l6-6 6 6" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        </button>
+        <button class="t-btn icon primary send" id="send" type="button" title="Paste from the clipboard" aria-label="Paste from the clipboard"><tofu-icon class="i-paste" name="paste" size="19"></tofu-icon><tofu-icon class="i-send" name="up" size="20"></tofu-icon></button>
       </div>
     </div>
     <div class="inputs" id="archive-inputs" hidden>
-      <div class="pill">
-        <input id="search" type="search" placeholder="Search the pantry" aria-label="Search the pantry" autocomplete="off" autocapitalize="off" spellcheck="false">
-      </div>
+      <input class="t-input" id="search" type="search" placeholder="Search the pantry" aria-label="Search the pantry" autocomplete="off" autocapitalize="off" spellcheck="false">
     </div>
   </div>
   <main class="scroll" id="scroll">
-    <div class="list" id="list"></div>
-    <div class="empty" id="empty" hidden></div>
+    <div class="t-page t-stack list" id="list"></div>
+    <div class="t-empty" id="empty" hidden></div>
   </main>
 </div>
 <script type="application/json" id="boot">__BOOT__</script>
 <dialog class="full" id="full" aria-label="Full screen"></dialog>
-<div class="drop" id="drop" hidden><div class="drop-in"><svg viewBox="0 0 60 40" width="72" height="48" aria-hidden="true"><path d="M6 14h48v8a24 16 0 0 1-48 0zM2 14h56" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M30 2v9M25 7l5 5 5-5" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>Drop it in the pot</div></div>
+<div class="drop" id="drop" hidden><div class="drop-in"><svg viewBox="0 0 60 40" width="72" height="48" aria-hidden="true"><path d="M6 14h48v8a24 16 0 0 1-48 0zM2 14h56" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M30 2v9M25 7l5 5 5-5" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Drop it in the pot</span></div></div>
 <div class="viewer" id="viewer" hidden><img class="viewer-img" id="viewer-img" alt=""></div>
-<div class="toast" id="toast" role="status" hidden></div>
 </body>
 </html>

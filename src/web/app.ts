@@ -1,5 +1,7 @@
 // The page. Two views of the same list of things, newest first: the scratchpad and the
 // archive. Pasting anywhere adds a thing; every thing has Copy as its first button.
+// The look, the toast, the dialogs and the icons are tofu's; importing it also sets the theme and draws <tofu-icon>.
+import { ask, askText, copy, icon, toast } from "tofu";
 import { detect, URL_ANY, type Kind } from "../detect.ts";
 
 interface Item {
@@ -36,7 +38,6 @@ const send = $<HTMLButtonElement>("send");
 const search = $<HTMLInputElement>("search");
 const picker = $<HTMLInputElement>("picker");
 const archiveAll = $<HTMLButtonElement>("archive-all");
-const toastEl = $("toast");
 const touch = matchMedia("(pointer: coarse)").matches;
 
 let view: View = "pad";
@@ -99,7 +100,7 @@ async function load(told = false): Promise<void> {
     render();
   } catch (err) {
     clearTimeout(slow);
-    toast(message(err), true);
+    oops(message(err));
   }
 }
 
@@ -171,7 +172,7 @@ async function addText(text: string): Promise<void> {
       if (!items.some((i) => i.id === item.id)) items.unshift(item);
     }
   } catch (err) {
-    toast(`Not added: ${message(err)}`, true);
+    oops(`Not added: ${message(err)}`);
     // The words go back in the box, so they are not lost.
     if (box.value === "") {
       box.value = text;
@@ -212,7 +213,7 @@ async function added(request: Promise<{ items: Item[] }>): Promise<void> {
     render();
     toTop();
   } catch (err) {
-    toast(`Not added: ${message(err)}`, true);
+    oops(`Not added: ${message(err)}`);
   }
 }
 
@@ -249,7 +250,7 @@ async function pasteFromClipboard(): Promise<void> {
   } catch (err) {
     // The person dismissed the browser's own question, or the browser refused.
     if (err instanceof DOMException && err.name === "NotAllowedError") return;
-    toast(`Could not read the clipboard: ${message(err)}`, true);
+    oops(`Could not read the clipboard: ${message(err)}`);
   }
 }
 
@@ -349,26 +350,15 @@ function pngOf(item: Item): Promise<Blob> {
   })();
 }
 
-function copyTextOld(text: string): boolean {
-  const area = document.createElement("textarea");
-  area.value = text;
-  area.style.cssText = "position:fixed;top:0;left:0;opacity:0";
-  document.body.append(area);
-  area.select();
-  let ok = false;
-  try {
-    ok = document.execCommand("copy");
-  } catch {}
-  area.remove();
-  return ok;
+/** Tofu's copy, which also works where the page is served over plain http. A refusal is an error like any other. */
+async function copyText(text: string): Promise<void> {
+  if (!(await copy(text))) throw new Error("this browser would not copy");
 }
 
 /** Copies a thing: its text, its picture, or for any other file its address. Says what it copied. */
 async function copyItem(item: Item): Promise<string> {
   if (item.stored === "text") {
-    const text = item.text ?? "";
-    if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(text);
-    else if (!copyTextOld(text)) throw new Error("this browser would not copy");
+    await copyText(item.text ?? "");
     return "Al dente";
   }
   if (item.mime.startsWith("image/") && item.mime !== "image/svg+xml" && typeof ClipboardItem !== "undefined" && navigator.clipboard?.write) {
@@ -376,15 +366,8 @@ async function copyItem(item: Item): Promise<string> {
     await navigator.clipboard.write([new ClipboardItem({ "image/png": pngOf(item) })]);
     return "Al dente";
   }
-  const link = new URL(rawUrl(item), location.href).href;
-  if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(link);
-  else if (!copyTextOld(link)) throw new Error("this browser would not copy");
+  await copyText(new URL(rawUrl(item), location.href).href);
   return "Link copied";
-}
-
-function copyPlain(text: string): Promise<void> {
-  if (navigator.clipboard?.writeText) return navigator.clipboard.writeText(text);
-  return copyTextOld(text) ? Promise.resolve() : Promise.reject(new Error("this browser would not copy"));
 }
 
 function shareUrl(item: Item): string {
@@ -403,7 +386,7 @@ function share(button: HTMLButtonElement, item: Item): void {
   const copied =
     !item.slug && typeof ClipboardItem !== "undefined" && navigator.clipboard?.write
       ? navigator.clipboard.write([new ClipboardItem({ "text/plain": url.then((u) => new Blob([u], { type: "text/plain" })) })])
-      : url.then(copyPlain);
+      : url.then(copyText);
   made.then((got) => {
     item.slug = got.slug;
     render();
@@ -411,25 +394,25 @@ function share(button: HTMLButtonElement, item: Item): void {
   Promise.all([url, copied]).then(
     ([u]) => {
       toast(`Copied ${u}`);
-      button.classList.add("done");
-      setTimeout(() => button.classList.remove("done"), 1200);
+      button.classList.add("success");
+      setTimeout(() => button.classList.remove("success"), 1200);
     },
-    (err) => toast(`Not shared: ${message(err)}`, true),
+    (err) => oops(`Not shared: ${message(err)}`),
   );
 }
 
 /** A new name for a thing's link, or none at all. */
-function renameLink(item: Item): void {
-  const wanted = prompt("Link name, in words joined by dashes. Leave it empty to take the link away.", item.slug ?? "");
+async function renameLink(item: Item): Promise<void> {
+  const wanted = await askText({ title: "Name this link", body: "Words joined by dashes. Leave it empty to take the link away.", value: item.slug ?? "", ok: "Save" });
   if (wanted === null || wanted.trim() === item.slug) return;
   call<{ item: Item }>(`/api/items/${item.id}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ slug: wanted.trim() || null }) }).then(
     (r) => {
       item.slug = r.item.slug;
       render();
-      if (item.slug) void copyPlain(shareUrl(item)).then(() => toast(`Copied ${shareUrl(item)}`), () => toast(`Renamed to ${shareUrl(item)}`));
+      if (item.slug) void copyText(shareUrl(item)).then(() => toast(`Copied ${shareUrl(item)}`), () => toast(`Renamed to ${shareUrl(item)}`));
       else toast("Link taken away");
     },
-    (err) => toast(message(err), true),
+    (err) => oops(message(err)),
   );
 }
 
@@ -438,13 +421,13 @@ function copyWith(button: HTMLButtonElement, item: Item): void {
   copyItem(item).then(
     (said) => {
       button.textContent = said;
-      button.classList.add("done");
+      button.classList.add("success");
       setTimeout(() => {
         button.textContent = words;
-        button.classList.remove("done");
+        button.classList.remove("success");
       }, 1200);
     },
-    (err) => toast(`Not copied: ${message(err)}`, true),
+    (err) => oops(`Not copied: ${message(err)}`),
   );
 }
 
@@ -598,18 +581,17 @@ function fileBody(item: Item): HTMLElement {
     });
     return img;
   }
-  const row = el("div", "filebox");
-  const face = el("div", "file-face");
-  face.innerHTML =
-    '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M13 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9zM13 3v6h6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-  const name = el("div", "file-name", item.name ?? "File");
-  name.append(el("small", "", `${item.mime} · ${size(item.size)}`));
+  const row = el("div", "t-item filebox");
+  const face = el("span", "t-tile");
+  face.append(icon("file", 18));
+  const name = el("span", "t-item-main");
+  name.append(el("span", "t-item-title", item.name ?? "File"), el("span", "t-item-sub", `${item.mime} · ${size(item.size)}`));
   row.append(face, name);
   return row;
 }
 
 function act(words: string, cls: string, run: (button: HTMLButtonElement) => void): HTMLButtonElement {
-  const button = el("button", `pillbtn ${cls}`.trim(), words);
+  const button = el("button", `t-btn ${cls}`.trim(), words);
   button.type = "button";
   button.addEventListener("click", () => run(button));
   return button;
@@ -619,7 +601,7 @@ async function change(path: string, method: string): Promise<void> {
   try {
     await call(path, { method });
   } catch (err) {
-    toast(message(err), true);
+    oops(message(err));
   }
   await load();
 }
@@ -631,14 +613,11 @@ function drop(id: string): void {
 
 /** How long ago, and a few facts. The time is in its own element, so it can be kept true without redrawing. */
 function when(item: Item, facts: string): HTMLElement {
-  const out = el("span", "when");
+  const out = el("span", "t-card-meta when");
   out.append(el("span", "ago", ago(item.archived ?? item.created)), ` · ${facts}`);
   out.title = new Date(item.created).toLocaleString();
   return out;
 }
-
-const GROW =
-  '<svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path d="M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 
 type Found = ReturnType<typeof kindOf>;
 
@@ -656,10 +635,13 @@ function textBody(item: Item, found: Found, raw: boolean): { node: HTMLElement; 
 
 /** Preview or Raw, for one thing; the card and the full screen share the choice. */
 function rawSwitch(item: Item, raw: boolean): HTMLElement {
-  const seg = el("div", "seg small");
+  const seg = el("div", "t-seg small");
+  seg.setAttribute("role", "group");
+  seg.setAttribute("aria-label", "Show");
   for (const [words, wantsRaw] of [["Preview", false], ["Raw", true]] as const) {
-    const b = el("button", `seg-btn${raw === wantsRaw ? " on" : ""}`, words);
+    const b = el("button", "", words);
     b.type = "button";
+    b.setAttribute("aria-pressed", String(raw === wantsRaw));
     b.addEventListener("click", () => {
       if (wantsRaw) rawIds.add(item.id);
       else rawIds.delete(item.id);
@@ -701,9 +683,9 @@ function drawFull(): void {
   const found = kindOf(item);
   const raw = canPreview(found) && rawIds.has(item.id);
   const drawn = textBody(item, found, raw);
-  const bar = el("header", "full-bar");
+  const bar = el("header", "t-bar full-bar");
   bar.append(
-    el("span", "kind", KIND_NAME[found.kind]),
+    el("span", "t-chip", KIND_NAME[found.kind]),
     when(item, `${size(item.size)}${item.name ? ` · ${item.name}` : ""}${drawn.lang ? ` · ${drawn.lang}` : ""}`),
   );
   if (canPreview(found)) bar.append(rawSwitch(item, raw));
@@ -725,25 +707,17 @@ full.addEventListener("close", () => {
   full.replaceChildren();
 });
 
-const TO_ALL =
-  '<svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true"><path d="M9 11a3.200 3.200 0 1 0 0-6.400A3.200 3.200 0 0 0 9 11zM3 19c0-3 2.700-5 6-5s6 2 6 5M16 4.900a3.200 3.200 0 0 1 0 6M17.500 14.300c2.100.600 3.500 2.300 3.500 4.700" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-const TO_MINE =
-  '<svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true"><path d="M12 11a3.400 3.400 0 1 0 0-6.800A3.400 3.400 0 0 0 12 11zM5 19.500c0-3.200 3-5.500 7-5.500s7 2.300 7 5.500" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-
-const BIN =
-  '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 7h16M10 3.500h4M6.500 7l.8 11.200a2 2 0 0 0 2 1.800h5.400a2 2 0 0 0 2-1.800L17.500 7M10 11v5M14 11v5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-
 function card(item: Item): HTMLElement {
-  const root = el("article", "card");
-  const head = el("header", "card-head");
-  const body = el("div", "card-body");
-  const acts = el("footer", "card-acts");
+  const root = el("article", "t-card card");
+  const head = el("header", "t-card-head");
+  const body = el("div", "t-card-body");
+  const acts = el("footer", "t-card-acts");
   const isText = item.stored === "text";
   let extra = "";
 
   if (isText) {
     const found = kindOf(item);
-    const select = el("select", "kind");
+    const select = el("select", "t-chip kind");
     select.title = "Show as";
     select.setAttribute("aria-label", "Show as");
     for (const k of KINDS) {
@@ -760,7 +734,7 @@ function card(item: Item): HTMLElement {
       // On a shared page the choice is the viewer's own, for now; the thing itself is not theirs to change.
       if (shared) return;
       void call(`/api/items/${item.id}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ show }) }).catch(
-        (err) => toast(message(err), true),
+        (err) => oops(message(err)),
       );
     });
     head.append(select);
@@ -771,23 +745,21 @@ function card(item: Item): HTMLElement {
     if (drawn.lang) extra = ` · ${drawn.lang}`;
     head.append(when(item, `${size(item.size)}${item.name ? ` · ${item.name}` : ""}${extra}`));
     if (canPreview(found)) head.append(rawSwitch(item, raw));
-    const grow = el("button", "grow");
-    grow.type = "button";
+    const grow = act("", "icon small quiet grow", () => openFull(item.id));
     grow.title = "Full screen";
     grow.setAttribute("aria-label", "Full screen");
-    grow.innerHTML = GROW;
-    grow.addEventListener("click", () => openFull(item.id));
+    grow.append(icon("expand", 17));
     head.append(grow);
   } else {
     const image = item.mime.startsWith("image/");
-    head.append(el("span", "kind", image ? "Image" : "File"));
+    head.append(el("span", "t-chip", image ? "Image" : "File"));
     head.append(when(item, `${size(item.size)}${image && item.name ? ` · ${item.name}` : ""}`));
     body.append(fileBody(item));
   }
 
   const isImage = !isText && item.mime.startsWith("image/");
   const copy = act(isText || isImage ? "Copy" : "Copy link", "primary copy", (b) => copyWith(b, item));
-  const download = el("a", "pillbtn", "Download");
+  const download = el("a", "t-btn", "Download");
   download.href = `${rawUrl(item)}?download`;
   download.download = "";
   acts.append(copy, download);
@@ -804,10 +776,8 @@ function card(item: Item): HTMLElement {
   }
   if (item.slug && space === "all") {
     // The link it has: a press renames it or takes it away.
-    const chip = el("button", "slug", `/${item.slug}`);
-    chip.type = "button";
+    const chip = act(`/${item.slug}`, "small quiet slug", () => void renameLink(item));
     chip.title = "Rename the link, or take it away";
-    chip.addEventListener("click", () => renameLink(item));
     head.querySelector(".when")?.after(chip);
   }
   if (item.archived === null) {
@@ -825,41 +795,32 @@ function card(item: Item): HTMLElement {
       }),
     );
   }
-  acts.append(el("span", "spacer"));
+  acts.append(el("span", "t-spacer"));
   if (known) {
     // From the person's own scratchpad to everybody's, or back.
     const to = space === "mine" ? "all" : "mine";
-    const move = act("", "quiet bin", () => {
+    const move = act("", "icon quiet", () => {
       drop(item.id);
       toast(to === "all" ? "Moved to Everyone" : "Moved to Mine");
       void call(`/api/items/${item.id}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ space: to }) }).catch((err) => {
-        toast(`Not moved: ${message(err)}`, true);
+        oops(`Not moved: ${message(err)}`);
         void load();
       });
     });
-    move.innerHTML = to === "all" ? TO_ALL : TO_MINE;
+    move.append(icon(to === "all" ? "users" : "user", 19));
     move.title = to === "all" ? "Move to Everyone" : "Move to Mine";
     move.setAttribute("aria-label", move.title);
     acts.append(move);
   }
-  // Deleting is for good, so it takes two presses.
-  let armed = 0;
-  const bin = act("", "quiet bin", (b) => {
-    if (!armed) {
-      b.textContent = "Toss this pasta for good?";
-      b.className = "pillbtn danger";
-      armed = window.setTimeout(() => {
-        armed = 0;
-        b.innerHTML = BIN;
-        b.className = "pillbtn quiet bin";
-      }, 3000);
-      return;
-    }
-    clearTimeout(armed);
-    drop(item.id);
-    void change(`/api/items/${item.id}`, "DELETE");
+  // Deleting is for good, so it is asked about first.
+  const bin = act("", "icon quiet", () => {
+    void ask({ title: "Toss this pasta for good?", body: "It cannot be brought back.", ok: "Toss", danger: true }).then((yes) => {
+      if (!yes) return;
+      drop(item.id);
+      void change(`/api/items/${item.id}`, "DELETE");
+    });
   });
-  bin.innerHTML = BIN;
+  bin.append(icon("delete", 18));
   if (isSending(item)) {
     // Not yet on the server: it can be read and copied, and nothing else.
     root.classList.add("sending");
@@ -879,7 +840,7 @@ function card(item: Item): HTMLElement {
 
 /** A long thing is cut short, with a button to see all of it. */
 function clamp(root: HTMLElement, id: string): void {
-  const body = root.querySelector<HTMLElement>(".card-body");
+  const body = root.querySelector<HTMLElement>(".t-card-body");
   if (!body || root.querySelector(".more") || body.querySelector(".shot")) return;
   if (openIds.has(id) || body.scrollHeight <= Math.min(innerHeight * 0.64, 620) + 60) return;
   body.classList.add("clamped");
@@ -907,11 +868,9 @@ function render(): void {
     let have = cards.get(item.id);
     if (!have || have.sig !== sig) {
       const made = card(item);
-      if (settled.delete(item.id)) made.style.animation = "none";
-      if (have) {
-        made.style.animation = "none";
-        have.el.replaceWith(made);
-      }
+      // A card rises into place when it is new: not when it is drawn again, or takes the place of one being sent.
+      if (!settled.delete(item.id) && !have) made.classList.add("new");
+      if (have) have.el.replaceWith(made);
       have = { el: made, sig };
       cards.set(item.id, have);
     }
@@ -946,13 +905,9 @@ function toTop(): void {
   });
 }
 
-let toastTimer = 0;
-function toast(words: string, bad = false): void {
-  toastEl.textContent = words;
-  toastEl.classList.toggle("bad", bad);
-  toastEl.hidden = false;
-  clearTimeout(toastTimer);
-  toastTimer = window.setTimeout(() => (toastEl.hidden = true), bad ? 4000 : 2000);
+/** Says what went wrong, in tofu's toast, for a little longer than good news stays. */
+function oops(words: string): void {
+  toast(words, { tone: "bad", ms: 4000 });
 }
 
 // ---------- the two views
@@ -963,10 +918,7 @@ function show(next: View): void {
   for (const have of cards.values()) have.el.remove();
   cards.clear();
   app.classList.toggle("pad", view === "pad");
-  for (const [id, on] of [["tab-pad", view === "pad"], ["tab-archive", view === "archive"]] as const) {
-    $(id).classList.toggle("on", on);
-    $(id).setAttribute("aria-selected", String(on));
-  }
+  for (const [id, on] of [["tab-pad", view === "pad"], ["tab-archive", view === "archive"]] as const) $(id).setAttribute("aria-selected", String(on));
   $("pad-inputs").hidden = view !== "pad";
   $("archive-inputs").hidden = view !== "archive";
   archiveAll.hidden = true;
@@ -1003,7 +955,8 @@ setInterval(() => {
   }
 }, 30_000);
 
-// The keyboard on a phone covers the bottom of the page: keep the paste box above it.
+// The keyboard on a phone covers the bottom of the page: keep the paste box above it. (A dialog at the bottom of
+// the screen stands on the keyboard by tofu's own doing.)
 const vv = window.visualViewport;
 if (vv) {
   const fit = (): void => {
