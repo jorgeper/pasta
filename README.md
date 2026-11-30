@@ -32,6 +32,8 @@ It exists to replace emailing things to yourself.
   copies it. The name above the item renames the link or takes it
   away. The link opens a page with that one item on it, which can be copied and downloaded but not changed.
 - **Live.** Every open page updates the moment something changes on another device.
+- **Settings.** The gear in the bar: light, dark or auto (what the device says), kept in that browser, and the
+  versions of pasta, tofu and spacemonkey that are running. `pasta versions` prints the same.
 - **Fast on a slow link.** What you send appears at once and can be copied before the server has answered.
 
 ## Using it

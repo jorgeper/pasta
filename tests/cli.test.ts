@@ -127,7 +127,7 @@ test("an agent's tools are add, list, get and raw, on Everyone's scratchpad and 
   };
 
   const tools = (await mcp("tools/list")).result.tools as { name: string; annotations: { readOnlyHint: boolean } }[];
-  expect(tools.map((t) => t.name).sort()).toEqual(["add", "get", "list", "me", "raw", "status"]);
+  expect(tools.map((t) => t.name).sort()).toEqual(["add", "get", "list", "me", "raw", "status", "versions"]);
   expect(Object.fromEntries(tools.map((t) => [t.name, t.annotations.readOnlyHint]))).toMatchObject({ add: false, list: true, get: true, raw: true });
 
   // What an agent adds is on Everyone's scratchpad, and every open page is told.
@@ -164,6 +164,11 @@ test("an agent's tools are add, list, get and raw, on Everyone's scratchpad and 
   // Revoked, the token is nothing.
   await pasta("token", "revoke", "helper");
   expect((await fetch(`http://127.0.0.1:${app.port}/mcp`, { method: "POST", headers: { authorization: `Bearer ${token}` }, body: "{}" })).status).toBe(401);
+});
+
+test("versions says what is running: pasta, and the tofu and spacemonkey that are installed", async () => {
+  expect(await pasta("versions")).toBe(0);
+  expect(out.at(-1)).toMatch(/^pasta \d+\.\d+\.\d+\ntofu \d+\.\d+\.\d+\nspacemonkey \d+\.\d+\.\d+$/);
 });
 
 test("the page's port never takes a token, lets a guest call only what a guest may, and refuses Funnel there too", async () => {

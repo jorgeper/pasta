@@ -7,7 +7,7 @@ import { basename, join } from "node:path";
 import { type AppDef, type Caller, type Core, open, RpcError, type RouteCtx, tailscaleIdentity } from "spacemonkey";
 import { bundleCss, iconSvg, themeEarly } from "tofu/server";
 import pkg from "../package.json" with { type: "json" };
-import { cleanName, fileName, methods, Pasta, type Settings, type Who } from "./methods.ts";
+import { cleanName, fileName, methods, Pasta, type Settings, versions, type Who } from "./methods.ts";
 import { COMMON, type Item, type Store, tables } from "./store.ts";
 
 export { SHAPES } from "./methods.ts";
@@ -364,6 +364,8 @@ async function buildSite(): Promise<Site> {
     .replace("__EARLY__", () => EARLY.code)
     .replace("__FONT__", words ? `<link rel="preload" as="font" type="font/woff2" href="${words}" crossorigin>\n` : "")
     .replace("__CSS__", () => css)
+    // The settings say what is running; it does not change while this is.
+    .replace(/__VERSION_([A-Z]+)__/g, (_, name: string) => escapeHtml(versions()[name.toLowerCase() as keyof ReturnType<typeof versions>] ?? ""))
     // Each of tofu's icons is drawn into the page here, so it is there before the script that would draw it.
     .replace(/(<tofu-icon\b[^>]*\bname="([a-z-]+)"[^>]*>)<\/tofu-icon>/g, (_, open: string, name: string) => `${open}${iconSvg(name as Parameters<typeof iconSvg>[0])}</tofu-icon>`);
   assets.set("/index.html", { ...make(html, "text/html; charset=utf-8"), policy });
