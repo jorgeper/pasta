@@ -1,7 +1,7 @@
 // The page. Two views of the same list of things, newest first: the scratchpad and the
 // archive. Pasting anywhere adds a thing; every thing has Copy as its first button.
 // The look, the toast, the dialogs and the icons are tofu's; importing it also sets the theme and draws <tofu-icon>.
-import { ask, copy, icon, toast } from "tofu";
+import { ask, askText, copy, icon, toast } from "tofu";
 import { detect, URL_ANY, type Kind } from "../detect.ts";
 
 interface Item {
@@ -401,51 +401,9 @@ function share(button: HTMLButtonElement, item: Item): void {
   );
 }
 
-/**
- * Asks for a line of words, in a dialog made of tofu's parts (tofu's own `ask` takes only a yes or a no).
- * Gives the words, or null if the person thought better of it.
- */
-function askFor(title: string, body: string, value: string, ok: string): Promise<string | null> {
-  const dialog = el("dialog", "t-dialog");
-  const form = el("form");
-  const field = el("label", "t-field");
-  const input = el("input", "t-input");
-  input.value = value;
-  input.autocomplete = "off";
-  input.autocapitalize = "off";
-  input.spellcheck = false;
-  input.enterKeyHint = "done";
-  input.setAttribute("aria-label", title);
-  field.append(input);
-  const acts = el("div", "t-dialog-acts");
-  const save = el("button", "t-btn primary", ok);
-  acts.append(act("Cancel", "", () => dialog.close()), save);
-  form.append(el("h2", "t-dialog-title", title), el("p", "t-dialog-body", body), field, acts);
-  dialog.append(form);
-  return new Promise((resolve) => {
-    form.addEventListener("submit", (e) => {
-      e.preventDefault();
-      dialog.close("ok");
-    });
-    // A press on the dimmed page around it is a no, as in tofu's own dialogs.
-    dialog.addEventListener("click", (e) => {
-      if (e.target !== dialog) return;
-      const at = dialog.getBoundingClientRect();
-      if (e.clientX < at.left || e.clientX > at.right || e.clientY < at.top || e.clientY > at.bottom) dialog.close();
-    });
-    dialog.addEventListener("close", () => {
-      resolve(dialog.returnValue === "ok" ? input.value : null);
-      dialog.remove();
-    });
-    document.body.append(dialog);
-    dialog.showModal();
-    input.select();
-  });
-}
-
 /** A new name for a thing's link, or none at all. */
 async function renameLink(item: Item): Promise<void> {
-  const wanted = await askFor("Name this link", "Words joined by dashes. Leave it empty to take the link away.", item.slug ?? "", "Save");
+  const wanted = await askText({ title: "Name this link", body: "Words joined by dashes. Leave it empty to take the link away.", value: item.slug ?? "", ok: "Save" });
   if (wanted === null || wanted.trim() === item.slug) return;
   call<{ item: Item }>(`/api/items/${item.id}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ slug: wanted.trim() || null }) }).then(
     (r) => {
@@ -661,10 +619,6 @@ function when(item: Item, facts: string): HTMLElement {
   return out;
 }
 
-/** Tofu has no picture for "over the whole screen" yet, so this one is pasta's. */
-const GROW =
-  '<svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path d="M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-
 type Found = ReturnType<typeof kindOf>;
 
 function canPreview(found: Found): boolean {
@@ -763,7 +717,7 @@ function card(item: Item): HTMLElement {
 
   if (isText) {
     const found = kindOf(item);
-    const select = el("select", "t-select kind");
+    const select = el("select", "t-chip kind");
     select.title = "Show as";
     select.setAttribute("aria-label", "Show as");
     for (const k of KINDS) {
@@ -794,7 +748,7 @@ function card(item: Item): HTMLElement {
     const grow = act("", "icon small quiet grow", () => openFull(item.id));
     grow.title = "Full screen";
     grow.setAttribute("aria-label", "Full screen");
-    grow.innerHTML = GROW;
+    grow.append(icon("expand", 17));
     head.append(grow);
   } else {
     const image = item.mime.startsWith("image/");
@@ -1001,14 +955,13 @@ setInterval(() => {
   }
 }, 30_000);
 
-// The keyboard on a phone covers the bottom of the page: keep the paste box above it, and tell the styles how tall
-// it is, so that a dialog at the bottom of the screen stands on it.
+// The keyboard on a phone covers the bottom of the page: keep the paste box above it. (A dialog at the bottom of
+// the screen stands on the keyboard by tofu's own doing.)
 const vv = window.visualViewport;
 if (vv) {
   const fit = (): void => {
     const up = window.innerHeight - vv.height > 120;
     app.classList.toggle("kb", up);
-    document.documentElement.style.setProperty("--keyboard", up ? `${Math.round(window.innerHeight - vv.height)}px` : "0px");
     app.style.height = up ? `${vv.height}px` : "";
     app.style.bottom = up ? "auto" : "";
     if (up) window.scrollTo(0, 0);

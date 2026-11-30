@@ -1,8 +1,8 @@
 // The HTTP side: the page, the API it uses, and a few plain routes for curl and Shortcuts.
 // There is no sign-in. It listens on localhost and is reached through `tailscale serve`, so being on the tailnet
 // is the only key; see the README.
-import { readFileSync } from "node:fs";
 import { basename, join } from "node:path";
+import { bundleCss, iconSvg, themeEarly } from "tofu/server";
 import { COMMON, SLUG_MAX, Store, type Item } from "./store.ts";
 
 const WEB = join(import.meta.dir, "web");
@@ -51,8 +51,7 @@ export interface App {
   store: Store;
 }
 
-const SWAP =
-  '<svg class="t-caret" viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M7 4L3 8l4 4M3 8h13M17 12l4 4-4 4M21 16H8" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const SWAP = `<tofu-icon class="t-caret" name="swap" size="14">${iconSvg("swap")}</tofu-icon>`;
 
 interface Who {
   login: string | null;
@@ -60,13 +59,12 @@ interface Who {
 }
 
 /**
- * Tofu's few lines that set the theme a person chose before the page is first drawn, without the comment at
- * their head. They are written into the page, and the page's policy names them by their hash, so that nothing
- * else written into a page can run.
+ * Tofu's few lines that set the theme a person chose before the page is first drawn. They are written into the
+ * page, and the page's policy names them by their hash, so that nothing else written into a page can run.
  */
-const THEME_EARLY = readFileSync(Bun.resolveSync("tofu/theme-early.js", WEB), "utf8").replace(/^\s*\/\*[\s\S]*?\*\//, "").trim();
+const EARLY = await themeEarly();
 const PAGE_POLICY =
-  `default-src 'self'; script-src 'self' 'sha256-${new Bun.CryptoHasher("sha256").update(THEME_EARLY).digest("base64")}'; ` +
+  `default-src 'self'; script-src 'self' ${EARLY.csp}; ` +
   "img-src 'self' blob: data:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'";
 
 interface Asset {
@@ -459,9 +457,11 @@ async function buildAssets(): Promise<Map<string, Asset>> {
   const words = [...assets.keys()].find((path) => /^\/fonts\/nunito-latin-wght-normal-/.test(path));
   const html = (await Bun.file(join(WEB, "index.html")).text())
     .replaceAll("__V__", version)
-    .replace("__EARLY__", () => THEME_EARLY)
+    .replace("__EARLY__", () => EARLY.code)
     .replace("__FONT__", words ? `<link rel="preload" as="font" type="font/woff2" href="${words}" crossorigin>\n` : "")
-    .replace("__CSS__", () => css);
+    .replace("__CSS__", () => css)
+    // Each of tofu's icons is drawn into the page here, so it is there before the script that would draw it.
+    .replace(/(<tofu-icon\b[^>]*\bname="([a-z-]+)"[^>]*>)<\/tofu-icon>/g, (_, open: string, name: string) => `${open}${iconSvg(name as Parameters<typeof iconSvg>[0])}</tofu-icon>`);
   assets.set("/index.html", make(html, "text/html; charset=utf-8"));
   assets.set("/icon.svg", make(await Bun.file(join(WEB, "icon.svg")).text(), "image/svg+xml"));
   // An iPhone's home screen cannot draw an SVG: it wants a square PNG, and rounds the corners itself.
@@ -471,30 +471,17 @@ async function buildAssets(): Promise<Map<string, Asset>> {
 }
 
 /**
- * The page's styles as one sheet: tofu's, which app.css imports, and pasta's own after them. Tofu's fonts are
- * files beside its styles. They are left out of the sheet (Bun would otherwise write every one of them into it,
- * a third of a megabyte), served from memory under `/fonts/`, each named by what is in it, and the sheet is
- * made to point at them there.
+ * The page's styles as one sheet: tofu's, which app.css imports, and pasta's own after them. Tofu keeps its
+ * fonts out of the sheet and hands them over as files, each named by what is in it; they are served from memory
+ * under `/fonts/`.
  */
 async function buildStyles(assets: Map<string, Asset>): Promise<string> {
-  const built = await Bun.build({ entrypoints: [join(WEB, "app.css")], minify: true, external: ["*.woff2"] });
-  const sheet = built.outputs.find((out) => out.path.endsWith(".css"));
-  if (!built.success || !sheet) throw new AggregateError(built.logs, "the page's styles did not build");
-  const font = /url\(\s*["']?\.\/fonts\/([a-z0-9-]+)\.woff2["']?\s*\)/g;
-  const css = await sheet.text();
-  const served = new Map<string, string>();
-  for (const [, name] of css.matchAll(font)) {
-    if (served.has(name!)) continue;
-    const bytes = await Bun.file(Bun.resolveSync(`tofu/fonts/${name}.woff2`, WEB)).bytes();
-    const path = `/fonts/${name}-${Bun.hash(bytes).toString(36)}.woff2`;
-    assets.set(path, make(bytes, "font/woff2", false));
-    served.set(name!, path);
-  }
-  const pointed = css.replace(font, (_, name: string) => `url(${served.get(name)})`);
+  const { css, fonts } = await bundleCss(join(WEB, "app.css"), { fontsAt: "/fonts/" });
+  for (const font of fonts) assets.set(font.path, make(font.bytes, font.type, false));
   // The page is served at `/`, `/all` and `/<link>/`: an address in its styles that leans on the page's own would
   // lead nowhere.
-  if (/url\(\s*["']?\.{1,2}\//.test(pointed)) throw new Error("the page's styles point at a file that is not served");
-  return pointed;
+  if (/url\(\s*["']?\.{1,2}\//.test(css)) throw new Error("the page's styles point at a file that is not served");
+  return css;
 }
 
 function make(body: string | Uint8Array<ArrayBuffer>, type: string, squeeze = true): Asset {
