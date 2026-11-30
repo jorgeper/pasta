@@ -8,7 +8,7 @@
         "dompurify": "^3.5.0",
         "highlight.js": "^11.12.0",
         "marked": "^18.3.0",
-        "spacemonkey": "github:jorgeper/spacemonkey#v0.2.0",
+        "spacemonkey": "github:jorgeper/spacemonkey#v0.4.0",
         "tofu": "github:jorgeper/tofu#v0.6.0",
         "zod": "^4",
       },
@@ -73,7 +73,7 @@
 
     "marked": ["marked@18.3.0", "", { "bin": { "marked": "bin/marked.js" } }, "sha512-ed8zmPXlBb3UfGXN5iHMQyMhFpdqLgoV5umUXx/Q1R+FW3q8VpqpyoKUwlENL9appo2UMvNLURDVaT3AMOryGA=="],
 
-    "spacemonkey": ["spacemonkey@github:jorgeper/spacemonkey#65bf3c6", { "dependencies": { "zod": "^4" }, "bin": { "spacemonkey": "bin/spacemonkey" } }, "jorgeper-spacemonkey-65bf3c6", "sha512-8xoaCfEDhS+SmXIgIbbxWuGv/HMuNWGhwEVzBb2NKJGuioVeJ+mbj8fZqRMhLKBdk6B1M24JV3bsMIKr7cs//Q=="],
+    "spacemonkey": ["spacemonkey@github:jorgeper/spacemonkey#3ee2657", { "dependencies": { "zod": "^4" }, "bin": { "spacemonkey": "bin/spacemonkey" } }, "jorgeper-spacemonkey-3ee2657", "sha512-8MMl5/3+Ur9FkfQQ71PBVSxHiJeQRByoKL4fXIbBtICTy+3jI2qfR1OuwUfNh8S0zdZKnLUsRg0B1TBtkmWERg=="],
 
     "tofu": ["tofu@github:jorgeper/tofu#2a42b44", {}, "jorgeper-tofu-2a42b44", "sha512-S7/lbqZBoJ78h3ueZaiTMvrN7y7yQ2cZf+lVSO3RXE/VXP01arT89z4p+jUv4VtrkuLVjOXOQCF3Q6XhOB/7EA=="],
 

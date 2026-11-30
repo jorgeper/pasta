@@ -1,0 +1,1386 @@
+{
+  "app": "pasta",
+  "methods": {
+    "add": {
+      "about": "Put text on a scratchpad.",
+      "who": [
+        "agent",
+        "guest",
+        "member"
+      ],
+      "tool": "add",
+      "input": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string",
+            "description": "The text. On the command line, `-` reads it from standard input."
+          },
+          "name": {
+            "description": "A file name for it, like notes.md.",
+            "type": "string"
+          },
+          "space": {
+            "description": "Whose scratchpad: `mine` (your own, when you have one) or `all` (Everyone's).",
+            "type": "string",
+            "enum": [
+              "mine",
+              "all"
+            ]
+          },
+          "for": {
+            "description": "The owner alone: act on this person's scratchpad, by their Tailscale login.",
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "text"
+        ]
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "created": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "When it was pasted, in milliseconds since 1970."
+          },
+          "archived": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When it was archived, or null while it is on the scratchpad."
+          },
+          "stored": {
+            "type": "string",
+            "enum": [
+              "text",
+              "file"
+            ],
+            "description": "`text` is kept in the database; `file` (images included) on disk."
+          },
+          "mime": {
+            "type": "string"
+          },
+          "name": {
+            "description": "Its file name, or null when it was given none.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "size": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "Its size in bytes."
+          },
+          "text": {
+            "description": "The text itself, for `text` items; null for a file.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "show": {
+            "description": "How the person asked for it to be shown, over what the page would detect.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "owner": {
+            "type": "string",
+            "description": "Whose it is: a person's Tailscale login, or \"\" for the scratchpad everybody shares."
+          },
+          "slug": {
+            "description": "Its name in a link, `/<slug>`, or null while it has no link. Anyone with the link can see it.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "created",
+          "archived",
+          "stored",
+          "mime",
+          "name",
+          "size",
+          "text",
+          "show",
+          "owner",
+          "slug"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "archive": {
+      "about": "Shelve an item: off the scratchpad, into the pantry.",
+      "who": [
+        "guest",
+        "member"
+      ],
+      "input": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The item's id."
+          }
+        },
+        "required": [
+          "id"
+        ]
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "created": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "When it was pasted, in milliseconds since 1970."
+          },
+          "archived": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When it was archived, or null while it is on the scratchpad."
+          },
+          "stored": {
+            "type": "string",
+            "enum": [
+              "text",
+              "file"
+            ],
+            "description": "`text` is kept in the database; `file` (images included) on disk."
+          },
+          "mime": {
+            "type": "string"
+          },
+          "name": {
+            "description": "Its file name, or null when it was given none.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "size": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "Its size in bytes."
+          },
+          "text": {
+            "description": "The text itself, for `text` items; null for a file.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "show": {
+            "description": "How the person asked for it to be shown, over what the page would detect.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "owner": {
+            "type": "string",
+            "description": "Whose it is: a person's Tailscale login, or \"\" for the scratchpad everybody shares."
+          },
+          "slug": {
+            "description": "Its name in a link, `/<slug>`, or null while it has no link. Anyone with the link can see it.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "created",
+          "archived",
+          "stored",
+          "mime",
+          "name",
+          "size",
+          "text",
+          "show",
+          "owner",
+          "slug"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "clear": {
+      "about": "Shelve everything on a scratchpad.",
+      "who": [
+        "guest",
+        "member"
+      ],
+      "input": {
+        "type": "object",
+        "properties": {
+          "space": {
+            "description": "Whose scratchpad: `mine` (your own, when you have one) or `all` (Everyone's).",
+            "type": "string",
+            "enum": [
+              "mine",
+              "all"
+            ]
+          },
+          "for": {
+            "description": "The owner alone: act on this person's scratchpad, by their Tailscale login.",
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "archived": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "How many were shelved."
+          }
+        },
+        "required": [
+          "archived"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "delete": {
+      "about": "Toss an item: gone for good, with its file.",
+      "who": [
+        "guest",
+        "member"
+      ],
+      "input": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The item's id."
+          }
+        },
+        "required": [
+          "id"
+        ]
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "deleted": {
+            "type": "string",
+            "description": "The id of the item tossed."
+          }
+        },
+        "required": [
+          "deleted"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "get": {
+      "about": "One item, with its text.",
+      "who": [
+        "agent",
+        "guest",
+        "member"
+      ],
+      "tool": "get",
+      "input": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The item's id."
+          }
+        },
+        "required": [
+          "id"
+        ]
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "created": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "When it was pasted, in milliseconds since 1970."
+          },
+          "archived": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When it was archived, or null while it is on the scratchpad."
+          },
+          "stored": {
+            "type": "string",
+            "enum": [
+              "text",
+              "file"
+            ],
+            "description": "`text` is kept in the database; `file` (images included) on disk."
+          },
+          "mime": {
+            "type": "string"
+          },
+          "name": {
+            "description": "Its file name, or null when it was given none.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "size": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "Its size in bytes."
+          },
+          "text": {
+            "description": "The text itself, for `text` items; null for a file.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "show": {
+            "description": "How the person asked for it to be shown, over what the page would detect.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "owner": {
+            "type": "string",
+            "description": "Whose it is: a person's Tailscale login, or \"\" for the scratchpad everybody shares."
+          },
+          "slug": {
+            "description": "Its name in a link, `/<slug>`, or null while it has no link. Anyone with the link can see it.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "created",
+          "archived",
+          "stored",
+          "mime",
+          "name",
+          "size",
+          "text",
+          "show",
+          "owner",
+          "slug"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "link": {
+      "about": "Give an item on Everyone's scratchpad a link anyone on the tailnet can open: named from its first words, or as asked.",
+      "who": [
+        "guest",
+        "member"
+      ],
+      "input": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The item's id."
+          },
+          "name": {
+            "description": "The link's name: words and digits joined by dashes.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "created": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "When it was pasted, in milliseconds since 1970."
+          },
+          "archived": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When it was archived, or null while it is on the scratchpad."
+          },
+          "stored": {
+            "type": "string",
+            "enum": [
+              "text",
+              "file"
+            ],
+            "description": "`text` is kept in the database; `file` (images included) on disk."
+          },
+          "mime": {
+            "type": "string"
+          },
+          "name": {
+            "description": "Its file name, or null when it was given none.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "size": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "Its size in bytes."
+          },
+          "text": {
+            "description": "The text itself, for `text` items; null for a file.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "show": {
+            "description": "How the person asked for it to be shown, over what the page would detect.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "owner": {
+            "type": "string",
+            "description": "Whose it is: a person's Tailscale login, or \"\" for the scratchpad everybody shares."
+          },
+          "slug": {
+            "description": "Its name in a link, `/<slug>`, or null while it has no link. Anyone with the link can see it.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "created",
+          "archived",
+          "stored",
+          "mime",
+          "name",
+          "size",
+          "text",
+          "show",
+          "owner",
+          "slug"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "list": {
+      "about": "What is on a scratchpad, newest first, or in its pantry (the archive).",
+      "who": [
+        "agent",
+        "guest",
+        "member"
+      ],
+      "tool": "list",
+      "input": {
+        "type": "object",
+        "properties": {
+          "space": {
+            "description": "Whose scratchpad: `mine` (your own, when you have one) or `all` (Everyone's).",
+            "type": "string",
+            "enum": [
+              "mine",
+              "all"
+            ]
+          },
+          "archived": {
+            "description": "The pantry instead of the scratchpad.",
+            "type": "boolean"
+          },
+          "q": {
+            "description": "Words to look for in the pantry: in text and file names.",
+            "type": "string"
+          },
+          "for": {
+            "description": "The owner alone: act on this person's scratchpad, by their Tailscale login.",
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "output": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "created": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991,
+              "description": "When it was pasted, in milliseconds since 1970."
+            },
+            "archived": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "When it was archived, or null while it is on the scratchpad."
+            },
+            "stored": {
+              "type": "string",
+              "enum": [
+                "text",
+                "file"
+              ],
+              "description": "`text` is kept in the database; `file` (images included) on disk."
+            },
+            "mime": {
+              "type": "string"
+            },
+            "name": {
+              "description": "Its file name, or null when it was given none.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "size": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991,
+              "description": "Its size in bytes."
+            },
+            "text": {
+              "description": "The text itself, for `text` items; null for a file.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "show": {
+              "description": "How the person asked for it to be shown, over what the page would detect.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "owner": {
+              "type": "string",
+              "description": "Whose it is: a person's Tailscale login, or \"\" for the scratchpad everybody shares."
+            },
+            "slug": {
+              "description": "Its name in a link, `/<slug>`, or null while it has no link. Anyone with the link can see it.",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "id",
+            "created",
+            "archived",
+            "stored",
+            "mime",
+            "name",
+            "size",
+            "text",
+            "show",
+            "owner",
+            "slug"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    "me": {
+      "about": "Who you are to this app.",
+      "who": [
+        "*"
+      ],
+      "tool": "me",
+      "input": {
+        "type": "object",
+        "properties": {}
+      }
+    },
+    "move": {
+      "about": "Move an item between a person's own scratchpad and Everyone's.",
+      "who": [
+        "guest",
+        "member"
+      ],
+      "input": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The item's id."
+          },
+          "to": {
+            "type": "string",
+            "enum": [
+              "mine",
+              "all"
+            ],
+            "description": "`mine` or `all`."
+          },
+          "for": {
+            "description": "The owner alone: act on this person's scratchpad, by their Tailscale login.",
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "id",
+          "to"
+        ]
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "created": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "When it was pasted, in milliseconds since 1970."
+          },
+          "archived": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When it was archived, or null while it is on the scratchpad."
+          },
+          "stored": {
+            "type": "string",
+            "enum": [
+              "text",
+              "file"
+            ],
+            "description": "`text` is kept in the database; `file` (images included) on disk."
+          },
+          "mime": {
+            "type": "string"
+          },
+          "name": {
+            "description": "Its file name, or null when it was given none.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "size": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "Its size in bytes."
+          },
+          "text": {
+            "description": "The text itself, for `text` items; null for a file.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "show": {
+            "description": "How the person asked for it to be shown, over what the page would detect.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "owner": {
+            "type": "string",
+            "description": "Whose it is: a person's Tailscale login, or \"\" for the scratchpad everybody shares."
+          },
+          "slug": {
+            "description": "Its name in a link, `/<slug>`, or null while it has no link. Anyone with the link can see it.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "created",
+          "archived",
+          "stored",
+          "mime",
+          "name",
+          "size",
+          "text",
+          "show",
+          "owner",
+          "slug"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "put": {
+      "about": "Put a file that is on this machine on a scratchpad. The core reads it, so give its whole path.",
+      "who": [],
+      "input": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The file's whole path, like /home/you/photo.jpg."
+          },
+          "name": {
+            "description": "The name to keep it under, when not the file's own.",
+            "type": "string"
+          },
+          "space": {
+            "description": "Whose scratchpad: `mine` (your own, when you have one) or `all` (Everyone's).",
+            "type": "string",
+            "enum": [
+              "mine",
+              "all"
+            ]
+          },
+          "for": {
+            "description": "The owner alone: act on this person's scratchpad, by their Tailscale login.",
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "path"
+        ]
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "created": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "When it was pasted, in milliseconds since 1970."
+          },
+          "archived": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When it was archived, or null while it is on the scratchpad."
+          },
+          "stored": {
+            "type": "string",
+            "enum": [
+              "text",
+              "file"
+            ],
+            "description": "`text` is kept in the database; `file` (images included) on disk."
+          },
+          "mime": {
+            "type": "string"
+          },
+          "name": {
+            "description": "Its file name, or null when it was given none.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "size": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "Its size in bytes."
+          },
+          "text": {
+            "description": "The text itself, for `text` items; null for a file.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "show": {
+            "description": "How the person asked for it to be shown, over what the page would detect.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "owner": {
+            "type": "string",
+            "description": "Whose it is: a person's Tailscale login, or \"\" for the scratchpad everybody shares."
+          },
+          "slug": {
+            "description": "Its name in a link, `/<slug>`, or null while it has no link. Anyone with the link can see it.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "created",
+          "archived",
+          "stored",
+          "mime",
+          "name",
+          "size",
+          "text",
+          "show",
+          "owner",
+          "slug"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "raw": {
+      "about": "The newest item on a scratchpad as it was pasted, or the one with an id. A file is described, with where to fetch it.",
+      "who": [
+        "agent",
+        "guest",
+        "member"
+      ],
+      "tool": "raw",
+      "input": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The item's id."
+          },
+          "space": {
+            "description": "Whose scratchpad: `mine` (your own, when you have one) or `all` (Everyone's).",
+            "type": "string",
+            "enum": [
+              "mine",
+              "all"
+            ]
+          },
+          "for": {
+            "description": "The owner alone: act on this person's scratchpad, by their Tailscale login.",
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "output": {
+        "type": "string",
+        "description": "The text, or a sentence saying what the file is and where to fetch it."
+      }
+    },
+    "restore": {
+      "about": "Take an item out of the pantry, back onto the scratchpad.",
+      "who": [
+        "guest",
+        "member"
+      ],
+      "input": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The item's id."
+          }
+        },
+        "required": [
+          "id"
+        ]
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "created": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "When it was pasted, in milliseconds since 1970."
+          },
+          "archived": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When it was archived, or null while it is on the scratchpad."
+          },
+          "stored": {
+            "type": "string",
+            "enum": [
+              "text",
+              "file"
+            ],
+            "description": "`text` is kept in the database; `file` (images included) on disk."
+          },
+          "mime": {
+            "type": "string"
+          },
+          "name": {
+            "description": "Its file name, or null when it was given none.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "size": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "Its size in bytes."
+          },
+          "text": {
+            "description": "The text itself, for `text` items; null for a file.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "show": {
+            "description": "How the person asked for it to be shown, over what the page would detect.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "owner": {
+            "type": "string",
+            "description": "Whose it is: a person's Tailscale login, or \"\" for the scratchpad everybody shares."
+          },
+          "slug": {
+            "description": "Its name in a link, `/<slug>`, or null while it has no link. Anyone with the link can see it.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "created",
+          "archived",
+          "stored",
+          "mime",
+          "name",
+          "size",
+          "text",
+          "show",
+          "owner",
+          "slug"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "show": {
+      "about": "Say what an item is (code, markdown, link, text…), over what the page would guess. With no `as`, back to the guess.",
+      "who": [
+        "guest",
+        "member"
+      ],
+      "input": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The item's id."
+          },
+          "as": {
+            "description": "What it is, as one lowercase word.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id"
+        ]
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "created": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "When it was pasted, in milliseconds since 1970."
+          },
+          "archived": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When it was archived, or null while it is on the scratchpad."
+          },
+          "stored": {
+            "type": "string",
+            "enum": [
+              "text",
+              "file"
+            ],
+            "description": "`text` is kept in the database; `file` (images included) on disk."
+          },
+          "mime": {
+            "type": "string"
+          },
+          "name": {
+            "description": "Its file name, or null when it was given none.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "size": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "Its size in bytes."
+          },
+          "text": {
+            "description": "The text itself, for `text` items; null for a file.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "show": {
+            "description": "How the person asked for it to be shown, over what the page would detect.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "owner": {
+            "type": "string",
+            "description": "Whose it is: a person's Tailscale login, or \"\" for the scratchpad everybody shares."
+          },
+          "slug": {
+            "description": "Its name in a link, `/<slug>`, or null while it has no link. Anyone with the link can see it.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "created",
+          "archived",
+          "stored",
+          "mime",
+          "name",
+          "size",
+          "text",
+          "show",
+          "owner",
+          "slug"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "status": {
+      "about": "Whether the core is running, its version and since when.",
+      "who": [
+        "agent"
+      ],
+      "tool": "status",
+      "input": {
+        "type": "object",
+        "properties": {}
+      }
+    },
+    "token.create": {
+      "about": "Make an access token for an agent. It is shown once.",
+      "who": [],
+      "input": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "The token's name, like laptop."
+          }
+        },
+        "required": [
+          "name"
+        ]
+      }
+    },
+    "token.list": {
+      "about": "The access tokens: name, when made and when last used. Never a token.",
+      "who": [],
+      "input": {
+        "type": "object",
+        "properties": {}
+      }
+    },
+    "token.revoke": {
+      "about": "End an access token.",
+      "who": [],
+      "input": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "The token's name, like laptop."
+          }
+        },
+        "required": [
+          "name"
+        ]
+      }
+    },
+    "unlink": {
+      "about": "Take an item's link away.",
+      "who": [
+        "guest",
+        "member"
+      ],
+      "input": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The item's id."
+          }
+        },
+        "required": [
+          "id"
+        ]
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "created": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "When it was pasted, in milliseconds since 1970."
+          },
+          "archived": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When it was archived, or null while it is on the scratchpad."
+          },
+          "stored": {
+            "type": "string",
+            "enum": [
+              "text",
+              "file"
+            ],
+            "description": "`text` is kept in the database; `file` (images included) on disk."
+          },
+          "mime": {
+            "type": "string"
+          },
+          "name": {
+            "description": "Its file name, or null when it was given none.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "size": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "Its size in bytes."
+          },
+          "text": {
+            "description": "The text itself, for `text` items; null for a file.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "show": {
+            "description": "How the person asked for it to be shown, over what the page would detect.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "owner": {
+            "type": "string",
+            "description": "Whose it is: a person's Tailscale login, or \"\" for the scratchpad everybody shares."
+          },
+          "slug": {
+            "description": "Its name in a link, `/<slug>`, or null while it has no link. Anyone with the link can see it.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "created",
+          "archived",
+          "stored",
+          "mime",
+          "name",
+          "size",
+          "text",
+          "show",
+          "owner",
+          "slug"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "versions": {
+      "about": "The versions of pasta and of tofu and spacemonkey, which it is built on.",
+      "who": [
+        "agent",
+        "guest",
+        "member"
+      ],
+      "tool": "versions",
+      "input": {
+        "type": "object",
+        "properties": {}
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "pasta": {
+            "type": "string"
+          },
+          "tofu": {
+            "type": "string"
+          },
+          "spacemonkey": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "pasta",
+          "tofu",
+          "spacemonkey"
+        ],
+        "additionalProperties": false
+      }
+    }
+  }
+}
