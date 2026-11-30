@@ -1,6 +1,7 @@
 // The HTTP side: the page, the API it uses, and a few plain routes for curl and Shortcuts.
 // There is no sign-in. It listens on localhost and is reached through `tailscale serve`, so being on the tailnet
 // is the only key; see the README.
+import { readFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { COMMON, SLUG_MAX, Store, type Item } from "./store.ts";
 
@@ -18,7 +19,7 @@ const INLINE = /^(image\/(png|jpeg|gif|webp|avif|svg\+xml|heic|heif|bmp)|applica
 /** A link's name: lowercase words and digits joined by single dashes. */
 const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 /** Names the site already uses at its top level. */
-const RESERVED = new Set(["all", "raw", "api", "index", "app", "icon", "manifest", "apple-touch-icon"]);
+const RESERVED = new Set(["all", "raw", "api", "index", "app", "icon", "manifest", "apple-touch-icon", "fonts"]);
 
 /** What unnamed things' links are called. */
 export const SHAPES = [
@@ -51,16 +52,27 @@ export interface App {
 }
 
 const SWAP =
-  '<svg class="swap" viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M7 4L3 8l4 4M3 8h13M17 12l4 4-4 4M21 16H8" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  '<svg class="t-caret" viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M7 4L3 8l4 4M3 8h13M17 12l4 4-4 4M21 16H8" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 
 interface Who {
   login: string | null;
   name: string | null;
 }
 
+/**
+ * Tofu's few lines that set the theme a person chose before the page is first drawn, without the comment at
+ * their head. They are written into the page, and the page's policy names them by their hash, so that nothing
+ * else written into a page can run.
+ */
+const THEME_EARLY = readFileSync(Bun.resolveSync("tofu/theme-early.js", WEB), "utf8").replace(/^\s*\/\*[\s\S]*?\*\//, "").trim();
+const PAGE_POLICY =
+  `default-src 'self'; script-src 'self' 'sha256-${new Bun.CryptoHasher("sha256").update(THEME_EARLY).digest("base64")}'; ` +
+  "img-src 'self' blob: data:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'";
+
 interface Asset {
   body: string | Uint8Array<ArrayBuffer>;
-  gzip: Uint8Array<ArrayBuffer>;
+  /** The same, compressed; a font has none, being compressed already. */
+  gzip: Uint8Array<ArrayBuffer> | null;
   type: string;
   etag: string;
 }
@@ -161,8 +173,8 @@ export async function createApp(dataDir: string, publicUrl?: string, linkBase?: 
     const dot = liveMark(false);
     const common = owner === COMMON;
     const top = me.login
-      ? `<a class="who switch" href="${common ? "/" : "/all"}" title="${common ? "Everyone's scratchpad. Switch to yours" : "Your scratchpad. Switch to everyone's"}">${dot}<span class="name">${common ? "Everyone" : "Mine"}</span>${SWAP}</a>`
-      : `<span class="who">${dot}<span class="name">Pasta</span></span>`;
+      ? `<a class="t-brand who switch" href="${common ? "/" : "/all"}" title="${common ? "Everyone's scratchpad. Switch to yours" : "Your scratchpad. Switch to everyone's"}">${dot}<span class="t-brand-name">${common ? "Everyone" : "Mine"}</span>${SWAP}</a>`
+      : `<span class="t-brand who">${dot}<span class="t-brand-name">Pasta</span></span>`;
     const html = template
       .replace("__BOOT__", () => boot)
       .replace("__PRELOAD__", preload)
@@ -179,7 +191,7 @@ export async function createApp(dataDir: string, publicUrl?: string, linkBase?: 
       .replace('class="app pad"', 'class="app pad shared"')
       .replace("__BOOT__", () => boot)
       .replace("__PRELOAD__", preload)
-      .replace("__WHO__", `<a class="who" href="/">${liveMark(true)}<span class="name">Pasta</span></a>`)
+      .replace("__WHO__", `<a class="t-brand who" href="/">${liveMark(true)}<span class="t-brand-name">Pasta</span></a>`)
       .replace("__TITLE__", () => escapeHtml(`${item.name ?? item.slug} · Pasta`));
     return make(html, "text/html; charset=utf-8");
   }
@@ -371,8 +383,9 @@ export async function createApp(dataDir: string, publicUrl?: string, linkBase?: 
           return asset(req, page(me, ownerFor(me, path === "/all" ? "all" : "mine")), "private, no-cache");
         }
         const a = assets.get(path);
-        // The script's later pieces are named by what is in them, and the first by `?v=`: both can be kept for good.
-        if (a) return asset(req, a, url.searchParams.has("v") || path.startsWith("/chunk-") ? "public, max-age=31536000, immutable" : "no-cache");
+        // The script's later pieces and the fonts are named by what is in them, and the first piece by `?v=`: all
+        // can be kept for good.
+        if (a) return asset(req, a, url.searchParams.has("v") || /^\/(chunk-|fonts\/)/.test(path) ? "public, max-age=31536000, immutable" : "no-cache");
         // For a terminal: `curl https://pasta…/raw` prints the newest thing on the scratchpad (`/all/raw`, the common one).
         if (path === "/raw" || path === "/all/raw") {
           const item = store.latest(ownerFor(who(req), path === "/raw" ? "mine" : "all"));
@@ -439,10 +452,16 @@ async function buildAssets(): Promise<Map<string, Asset>> {
     hasher.update(js);
     assets.set(out.kind === "entry-point" ? "/app.js" : `/${basename(out.path)}`, make(js, "text/javascript; charset=utf-8"));
   }
-  const css = await Bun.file(join(WEB, "app.css")).text();
+  const css = await buildStyles(assets);
   hasher.update(css);
   const version = hasher.digest("hex").slice(0, 12);
-  const html = (await Bun.file(join(WEB, "index.html")).text()).replaceAll("__V__", version).replace("__CSS__", () => css);
+  // The font most words are in is asked for at once, not when the styles are first found to need it.
+  const words = [...assets.keys()].find((path) => /^\/fonts\/nunito-latin-wght-normal-/.test(path));
+  const html = (await Bun.file(join(WEB, "index.html")).text())
+    .replaceAll("__V__", version)
+    .replace("__EARLY__", () => THEME_EARLY)
+    .replace("__FONT__", words ? `<link rel="preload" as="font" type="font/woff2" href="${words}" crossorigin>\n` : "")
+    .replace("__CSS__", () => css);
   assets.set("/index.html", make(html, "text/html; charset=utf-8"));
   assets.set("/icon.svg", make(await Bun.file(join(WEB, "icon.svg")).text(), "image/svg+xml"));
   // An iPhone's home screen cannot draw an SVG: it wants a square PNG, and rounds the corners itself.
@@ -451,8 +470,35 @@ async function buildAssets(): Promise<Map<string, Asset>> {
   return assets;
 }
 
-function make(body: string | Uint8Array<ArrayBuffer>, type: string): Asset {
-  return { body, gzip: Bun.gzipSync(body), type, etag: `"${Bun.hash(body).toString(36)}"` };
+/**
+ * The page's styles as one sheet: tofu's, which app.css imports, and pasta's own after them. Tofu's fonts are
+ * files beside its styles. They are left out of the sheet (Bun would otherwise write every one of them into it,
+ * a third of a megabyte), served from memory under `/fonts/`, each named by what is in it, and the sheet is
+ * made to point at them there.
+ */
+async function buildStyles(assets: Map<string, Asset>): Promise<string> {
+  const built = await Bun.build({ entrypoints: [join(WEB, "app.css")], minify: true, external: ["*.woff2"] });
+  const sheet = built.outputs.find((out) => out.path.endsWith(".css"));
+  if (!built.success || !sheet) throw new AggregateError(built.logs, "the page's styles did not build");
+  const font = /url\(\s*["']?\.\/fonts\/([a-z0-9-]+)\.woff2["']?\s*\)/g;
+  const css = await sheet.text();
+  const served = new Map<string, string>();
+  for (const [, name] of css.matchAll(font)) {
+    if (served.has(name!)) continue;
+    const bytes = await Bun.file(Bun.resolveSync(`tofu/fonts/${name}.woff2`, WEB)).bytes();
+    const path = `/fonts/${name}-${Bun.hash(bytes).toString(36)}.woff2`;
+    assets.set(path, make(bytes, "font/woff2", false));
+    served.set(name!, path);
+  }
+  const pointed = css.replace(font, (_, name: string) => `url(${served.get(name)})`);
+  // The page is served at `/`, `/all` and `/<link>/`: an address in its styles that leans on the page's own would
+  // lead nowhere.
+  if (/url\(\s*["']?\.{1,2}\//.test(pointed)) throw new Error("the page's styles point at a file that is not served");
+  return pointed;
+}
+
+function make(body: string | Uint8Array<ArrayBuffer>, type: string, squeeze = true): Asset {
+  return { body, gzip: squeeze ? Bun.gzipSync(body) : null, type, etag: `"${Bun.hash(body).toString(36)}"` };
 }
 
 /** A file of the page: unchanged since last time is answered with 304, and it travels compressed. */
@@ -465,14 +511,9 @@ function asset(req: Request, a: Asset, cache: string): Response {
     "x-content-type-options": "nosniff",
     "referrer-policy": "no-referrer",
   });
-  if (a.type.startsWith("text/html")) {
-    headers.set(
-      "content-security-policy",
-      "default-src 'self'; img-src 'self' blob: data:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'",
-    );
-  }
+  if (a.type.startsWith("text/html")) headers.set("content-security-policy", PAGE_POLICY);
   if (req.headers.get("if-none-match") === a.etag) return new Response(null, { status: 304, headers });
-  if (/\bgzip\b/.test(req.headers.get("accept-encoding") ?? "")) {
+  if (a.gzip && /\bgzip\b/.test(req.headers.get("accept-encoding") ?? "")) {
     headers.set("content-encoding", "gzip");
     return new Response(a.gzip, { headers });
   }
@@ -481,7 +522,8 @@ function asset(req: Request, a: Asset, cache: string): Response {
 
 /**
  * The light beside the name: the clipboard from the icon. Each noodle is a strand two humps longer than the line,
- * slid along under a rounded window so that it seems to ripple in place (see `.wave` in app.css).
+ * slid along under a rounded window so that it seems to ripple in place (see `.wave` in app.css). Its colours are
+ * pasta's own, given in app.css.
  */
 function liveMark(on: boolean): string {
   const noodles = [
@@ -498,8 +540,8 @@ function liveMark(on: boolean): string {
     .join("");
   return (
     `<span class="dot${on ? " on" : ""}" id="dot" title="${on ? "Connected" : "Connecting"}"><svg class="mark" viewBox="128 88 256 340" aria-hidden="true"><g class="mark-all">` +
-    `<rect class="board" x="136" y="124" width="240" height="296" rx="44"/><rect x="200" y="96" width="112" height="64" rx="24" fill="#6a8cba"/>` +
-    `${noodles}<circle class="sauce" cx="318" cy="340" r="16" fill="#e24a33"/></g></svg></span>`
+    `<rect class="board" x="136" y="124" width="240" height="296" rx="44"/><rect class="clip" x="200" y="96" width="112" height="64" rx="24"/>` +
+    `${noodles}<circle class="sauce" cx="318" cy="340" r="16"/></g></svg></span>`
   );
 }
 
