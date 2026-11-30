@@ -9,7 +9,7 @@
         "highlight.js": "^11.12.0",
         "marked": "^18.3.0",
         "spacemonkey": "github:jorgeper/spacemonkey#v0.4.0",
-        "tofu": "github:jorgeper/tofu#v0.6.0",
+        "tofu": "github:jorgeper/tofu#v0.7.0",
         "zod": "^4",
       },
       "devDependencies": {
@@ -75,7 +75,7 @@
 
     "spacemonkey": ["spacemonkey@github:jorgeper/spacemonkey#3ee2657", { "dependencies": { "zod": "^4" }, "bin": { "spacemonkey": "bin/spacemonkey" } }, "jorgeper-spacemonkey-3ee2657", "sha512-8MMl5/3+Ur9FkfQQ71PBVSxHiJeQRByoKL4fXIbBtICTy+3jI2qfR1OuwUfNh8S0zdZKnLUsRg0B1TBtkmWERg=="],
 
-    "tofu": ["tofu@github:jorgeper/tofu#2a42b44", {}, "jorgeper-tofu-2a42b44", "sha512-S7/lbqZBoJ78h3ueZaiTMvrN7y7yQ2cZf+lVSO3RXE/VXP01arT89z4p+jUv4VtrkuLVjOXOQCF3Q6XhOB/7EA=="],
+    "tofu": ["tofu@github:jorgeper/tofu#3b67661", {}, "jorgeper-tofu-3b67661", "sha512-riYOM3/i9YJCEQGGCwvRirKIG+ps0Uyl/Dv7zQmVhrX/iv30SV2UhZBDE4Xtpna6Gr83yKjFEyKrNPBBjsZLZw=="],
 
     "typescript": ["typescript@7.0.2", "", { "optionalDependencies": { "@typescript/typescript-aix-ppc64": "7.0.2", "@typescript/typescript-darwin-arm64": "7.0.2", "@typescript/typescript-darwin-x64": "7.0.2", "@typescript/typescript-freebsd-arm64": "7.0.2", "@typescript/typescript-freebsd-x64": "7.0.2", "@typescript/typescript-linux-arm": "7.0.2", "@typescript/typescript-linux-arm64": "7.0.2", "@typescript/typescript-linux-loong64": "7.0.2", "@typescript/typescript-linux-mips64el": "7.0.2", "@typescript/typescript-linux-ppc64": "7.0.2", "@typescript/typescript-linux-riscv64": "7.0.2", "@typescript/typescript-linux-s390x": "7.0.2", "@typescript/typescript-linux-x64": "7.0.2", "@typescript/typescript-netbsd-arm64": "7.0.2", "@typescript/typescript-netbsd-x64": "7.0.2", "@typescript/typescript-openbsd-arm64": "7.0.2", "@typescript/typescript-openbsd-x64": "7.0.2", "@typescript/typescript-sunos-x64": "7.0.2", "@typescript/typescript-win32-arm64": "7.0.2", "@typescript/typescript-win32-x64": "7.0.2" }, "bin": { "tsc": "bin/tsc" } }, "sha512-8FYau96o3NKOhbjKi/qNvG/W5jhzxkbdm5sj9AbZ/5T5sWqn3hJgLfGx27sRKZWTvyzCP8dLRBTf5tBTSRVUNA=="],
 
