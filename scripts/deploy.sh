@@ -2,7 +2,7 @@
 # Deploys a commit (default: main) to the pasta service on this machine. Only what is committed goes.
 #   scripts/deploy.sh [ref]
 # PASTA_LINK, when set, goes with it (sudo would drop it from the environment): `PASTA_LINK=go/pasta scripts/deploy.sh`.
-# It needs the one-time setup in .claude/skills/deploy/SKILL.md.
+# It needs the one-time setup in AGENTS.md.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -14,7 +14,7 @@ commit="$(git rev-parse --short "$ref^{commit}")"
 echo "deploying $ref ($commit): $(git log -1 --format=%s "$ref")"
 
 if ! sudo -n -l -u pasta "$receive" >/dev/null 2>&1; then
-  echo "the one-time setup has not been done: see .claude/skills/deploy/SKILL.md" >&2
+  echo "the one-time setup has not been done: see AGENTS.md" >&2
   exit 2
 fi
 

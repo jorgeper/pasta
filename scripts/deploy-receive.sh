@@ -4,7 +4,7 @@
 # Everything pasted lives in ~/.local/share/pasta, which this never touches.
 #
 # Installed once, as root, at /usr/local/bin/pasta-deploy-receive, with a sudoers line that lets the deploying
-# user run exactly this as pasta without a password (see the deploy skill).
+# user run exactly this as pasta without a password (see AGENTS.md).
 set -euo pipefail
 
 [ "$(id -un)" = pasta ] || { echo "this runs as the pasta user" >&2; exit 1; }

@@ -246,5 +246,4 @@ spacemonkey's README).
 ### Deploying from the machine you develop on
 
 When pasta runs under its own user on the same machine as your checkout, `scripts/deploy.sh` sends a commit
-across and restarts it. Its one-time setup, and a [Claude Code](https://claude.com/claude-code) skill that
-runs it when asked to "deploy from main", are in `.claude/skills/deploy/SKILL.md`.
+across and restarts it. Its one-time setup, and the rules agents follow when they deploy, are in `AGENTS.md`.
