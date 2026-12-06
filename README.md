@@ -22,15 +22,14 @@ It exists to replace emailing things to yourself.
 - **Preview or raw.** Links, Markdown and code are detected and drawn (code is coloured); a switch shows the raw
   text. Detection is a guess, so the type chip on each item lets you correct it.
 - **Full screen.** Any text item opens over the whole screen, scrolling both ways.
-- **The pantry.** Shelving takes an item off the scratchpad and keeps it in the pantry (the archive), which is
+- **The pantry.** Shelving takes an item out of the pot and keeps it in the pantry (the archive), which is
   searchable; items can be restored. Toss (delete) removes an item for good.
-- **Yours, and everybody's.** Each person on the tailnet gets a scratchpad and archive of their own at `/`,
-  with no sign-in: Tailscale says who is asking. There is also one that everybody shares, at `/all`. The name in
-  the top bar switches between them, and an item can be moved from one to the other.
-- **Pots.** A pot is a scratchpad for a few people, such as you and a friend, at `/pot/<name>`. Only the people
-  in it see it, and it is in their top bar's list beside Mine and Everyone. The owner makes pots and says who is
-  in them, on the command line.
-- **Links.** Anything on Everyone's scratchpad can be shared: **Share** gives it a link named from its first
+- **Pots.** What you paste goes in a pot. Each person on the tailnet has their own, **Mine**, at `/`, with no
+  sign-in: Tailscale says who is asking. **Everyone** is the pot everybody shares, at `/all`. A pot can also be
+  shared by a few people, such as you and a friend, at `/pot/<name>`: only the people in it see it. The owner
+  makes those, gives each a title like “Ana & Me”, and says who is in it, on the command line. The name in the
+  top bar switches between your pots, and an item can be moved from one to another.
+- **Links.** Anything in the Everyone pot can be shared: **Share** gives it a link named from its first
   words, like `go/pasta/deploy-checklist`, or a pasta shape when it has none, like `go/pasta/fusilli-417`, and
   copies it. The name above the item renames the link or takes it
   away. The link opens a page with that one item on it, which can be copied and downloaded but not changed.
@@ -57,9 +56,9 @@ curl https://pasta.<tailnet>.ts.net/raw                               # print th
 curl https://pasta.<tailnet>.ts.net/deploy-checklist                  # print a shared item
 ```
 
-These use your own scratchpad. For the one everybody shares, put `all` in the path: `…/all`, `…/all/photo.jpg`,
-`…/all/raw`. For a pot you are in, `pot/<name>`: `…/pot/ana-and-me`, `…/pot/ana-and-me/photo.jpg`,
-`…/pot/ana-and-me/raw`.
+These use your Mine pot. For Everyone, put `all` in the path: `…/all`, `…/all/photo.jpg`,
+`…/all/raw`. For a pot you are in, `pot/<name>`: `…/pot/ana-me`, `…/pot/ana-me/photo.jpg`,
+`…/pot/ana-me/raw`.
 
 ### On the machine it runs on: `pasta`
 
@@ -67,7 +66,7 @@ Everything the page does is also a command, for the user pasta runs as (`scripts
 that user's `~/.local/bin`):
 
 ```sh
-pasta add "milk and eggs"          # put text on Everyone's scratchpad
+pasta add "milk and eggs"          # put text in the Everyone pot
 make 2>&1 | pasta add -            # the same, from a pipe
 pasta put /home/you/photo.jpg      # a file, by its whole path
 pasta list                         # what is there, newest first: an id and the first words of each
@@ -76,24 +75,26 @@ pasta link <id>                    # give it a shared link, and print it
 pasta help                         # all of them
 ```
 
-The command line has no Tailscale login, so it works on Everyone's scratchpad. It is the owner's, though, and
-the owner alone may add `--for you@example.com` to work on a person's own, and `--space <pot>` to work on any
-pot.
+The command line has no Tailscale login, so it works on the Everyone pot. It is the owner's, though, and the
+owner alone may add `--for you@example.com` to work on a person's Mine pot, and `--space <pot>` to work on any
+other pot.
 
 Pots are made and changed here, and nowhere else:
 
 ```sh
-pasta pot make ana-and-me you@github ana@github    # a pot, with the people in it
-pasta pot add ana-and-me ben@github                # more people
-pasta pot remove ana-and-me ben@github             # fewer; what is in it stays
-pasta pot list                                     # every pot, and who is in it
-pasta pot delete ana-and-me                        # only when it is empty, or with --toss
+pasta pot make "Ana & Me" you@github ana@github   # a pot, with the people in it: at /pot/ana-me
+pasta pot make "Ana & Me" … --name ana             # the same, at /pot/ana
+pasta pot rename ana-me "Ana, Ben & Me"            # a new title; the address stays
+pasta pot add ana-me ben@github                    # more people
+pasta pot remove ana-me ben@github                 # fewer; what is in it stays
+pasta pot list                                     # every pot, its title, and who is in it
+pasta pot delete ana-me                            # only when it is empty, or with --toss
 ```
 
 ### For agents: MCP tools
 
-An agent gets four tools, `add`, `list`, `get` and `raw`, on Everyone's scratchpad only. It cannot see a
-person's own scratchpad or a pot, and cannot shelve, toss, move or share anything.
+An agent gets four tools, `add`, `list`, `get` and `raw`, in the Everyone pot only. It cannot see a person's
+Mine pot or any other pot, and cannot shelve, toss, move or share anything.
 
 ```sh
 pasta token create helper          # prints an access token, once
@@ -178,31 +179,31 @@ tailscale serve --bg --https=8443 7278     # https://<machine>.<tailnet>.ts.net:
 ### A shorter name
 
 [golink](https://github.com/tailscale/golink) gives a tailnet short links, so `go/pasta` can lead here, and
-`go/pasta/all` to the common scratchpad. golink passes on the rest of the path, so `go/pasta/deploy-checklist`
+`go/pasta/all` to the Everyone pot. golink passes on the rest of the path, so `go/pasta/deploy-checklist`
 reaches a shared item. Set `PASTA_LINK=go/pasta` (for `install.sh`, in its environment) so that Share copies
 links in that form.
 
 ## What to know
 
-- **Anyone on the tailnet can read and change the common scratchpad**, including devices shared into it. Narrow
+- **Anyone on the tailnet can read and change the Everyone pot**, including devices shared into it. Narrow
   that with a Tailscale access rule on the `pasta` node if you need to. Requests that come through Tailscale
   Funnel (the public internet) are refused.
-- **Your own scratchpad is private from other people using the page, not from whoever runs the server**: it is
+- **Your Mine pot is private from other people using the page, not from whoever runs the server**: it is
   all one database on their disk. Who you are comes from the headers `tailscale serve` adds, so a program on the
   server itself, which can reach the app without Tailscale, can claim to be anyone. The same goes for a pot.
-- **Anyone in a pot can do anything to what is in it**: shelve it, toss it, or move it to their own scratchpad
-  or to Everyone's. Someone taken out of a pot no longer sees it; what is in it stays for the rest.
+- **Anyone in a pot can do anything to what is in it**: shelve it, toss it, or move it to their Mine pot or
+  to Everyone. Someone taken out of a pot no longer sees it; what is in it stays for the rest.
 - **A link is not a secret.** Anyone on the tailnet who has one, or guesses its name, can see that item. Only
-  items on Everyone's scratchpad can have a link, so nothing private is shared this way. An archived item keeps
-  its link. Moving it to your own scratchpad or a pot, deleting it, or taking the link away ends the link.
-- **A device with no user** (a tagged one) has no scratchpad of its own: it sees the common one only.
+  items in the Everyone pot can have a link, so nothing private is shared this way. An archived item keeps
+  its link. Moving it to another pot, deleting it, or taking the link away ends the link.
+- **A device with no user** (a tagged one) has no Mine pot: it sees Everyone only.
 - **Coming from a version without private scratchpads**, everything already pasted goes to the first person who
   opens the page after the update.
 - **Shelving keeps, tossing removes.** A password you pasted stays in the pantry until you toss it.
 - **Pasted HTML is never run.** Raw files are served sandboxed, Markdown is sanitised, and other sites open in
   the same browser cannot write here.
 - **The command line and access tokens are the server's.** Whoever can run commands as the user pasta runs as
-  is its owner and can read every scratchpad. An access token reads and adds to Everyone's scratchpad, from the
+  is its owner and can read every pot. An access token reads and adds to the Everyone pot, from the
   same machine only.
 - **Back up `PASTA_DATA`** if the archive matters to you.
 - **Tailscale device keys expire** unless you turn expiry off for the `pasta` node in the admin console.
@@ -243,14 +244,14 @@ the page work, and the Markdown and code-colouring libraries, fetched afterwards
 
 | | |
 |---|---|
-| `GET /api/items` | your scratchpad, newest first; `?archived=1&q=words` for the archive; `?space=all` for the common one, `?space=<pot>` for a pot you are in |
+| `GET /api/items` | your Mine pot, newest first; `?archived=1&q=words` for the archive; `?space=all` for Everyone, `?space=<pot>` for a pot you are in |
 | `POST /api/items` | add: a text body, any other body as a file (`?name=`), or a multipart form; `?space=` likewise |
 | `GET /api/items/:id/raw` | the item itself; `?download` to save it |
-| `POST /api/items/:id/archive`, `/restore` | move it between the scratchpad and the archive |
+| `POST /api/items/:id/archive`, `/restore` | move it between the pot and the archive |
 | `PATCH /api/items/:id` | `{"show": "code"}` to say what it is, `null` to go back to the guess; `{"space": "all"}`, `"mine"` or a pot's name to move it; `{"slug": true}` to link a common item (or `"a-name"`, or `null` to unlink) |
 | `GET /:slug` | a linked item: a page for a browser, the item itself for anything else; `/:slug/raw` always the item |
 | `DELETE /api/items/:id` | remove it for good |
-| `POST /api/archive-all` | archive the whole scratchpad (`?space=` as above) |
+| `POST /api/archive-all` | archive the whole pot (`?space=` as above) |
 | `GET /api/me` | who Tailscale says you are |
 | `GET /api/events` | a stream that says when anything changed |
 

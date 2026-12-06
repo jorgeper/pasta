@@ -20,6 +20,8 @@ const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const RESERVED = new Set(["all", "raw", "api", "rpc", "index", "app", "icon", "manifest", "apple-touch-icon", "fonts", "pot"]);
 /** The longest name a pot may have. */
 const POT_MAX = 40;
+/** The longest title a pot may have. */
+const TITLE_MAX = 60;
 /** What `space` already means, and so no pot may be called. */
 const NOT_POTS = new Set(["mine", "all"]);
 
@@ -204,10 +206,11 @@ const space = z
   .string()
   .min(1)
   .optional()
-  .describe("Whose scratchpad: `mine` (your own, when you have one), `all` (Everyone's), or the name of a pot you are in.");
-const forLogin = z.string().min(1).optional().describe("The owner alone: act on this person's scratchpad, by their Tailscale login.");
+  .describe("Which pot: `mine` (your own, when you have one), `all` (Everyone), or the name of a pot you are in.");
+const forLogin = z.string().min(1).optional().describe("The owner alone: act on this person's Mine pot, by their Tailscale login.");
 const id = z.string().min(1).describe("The item's id.");
-const potName = z.string().min(1).describe("The pot's name: lowercase words and digits joined by dashes.");
+const potName = z.string().min(1).describe("The pot's name in addresses, like ana-me, or its title.");
+const title = z.string().min(1).describe("What the pot is called on the page, like “Ana & Me”.");
 const people = z.array(z.string().min(1)).describe("Tailscale logins, like someone@github.");
 
 /** The table. `pasta` holds what its methods share with the routes. */
@@ -236,7 +239,7 @@ export function methods(pasta: Pasta): Table {
 
   /** A pot the owner names, which must be there. */
   const potNamed = (ctx: Ctx, name: string): Pot => {
-    const pot = pasta.store(ctx.db).pot(name.trim().toLowerCase());
+    const pot = pasta.store(ctx.db).pot(kebab(name));
     if (!pot) throw new RpcError("not_found", `there is no pot called “${name}”`);
     return pot;
   };
@@ -251,11 +254,11 @@ export function methods(pasta: Pasta): Table {
     }),
 
     list: method({
-      about: "What is on a scratchpad, newest first, or in its pantry (the archive).",
+      about: "What is in a pot, newest first, or in its pantry (the archive).",
       who: ["member", "guest", "agent"],
       input: z.object({
         space,
-        archived: z.boolean().optional().describe("The pantry instead of the scratchpad."),
+        archived: z.boolean().optional().describe("The pantry instead of the pot."),
         q: z.string().optional().describe("Words to look for in the pantry: in text and file names."),
         for: forLogin,
       }),
@@ -277,20 +280,20 @@ export function methods(pasta: Pasta): Table {
     }),
 
     raw: method({
-      about: "The newest item on a scratchpad as it was pasted, or the one with an id. A file is described, with where to fetch it.",
+      about: "The newest item in a pot as it was pasted, or the one with an id. A file is described, with where to fetch it.",
       who: ["member", "guest", "agent"],
       input: z.object({ id: id.optional(), space, for: forLogin }),
       output: z.string().describe("The text, or a sentence saying what the file is and where to fetch it."),
       run(ctx, input) {
         const item = input.id === undefined ? pasta.store(ctx.db).latest(ownerOf(ctx, input)) : found(ctx, input.id);
-        if (!item) throw new RpcError("not_found", "the scratchpad is empty");
+        if (!item) throw new RpcError("not_found", "the pot is empty");
         if (item.stored === "text") return item.text ?? "";
         return `${fileName(item)} (${item.mime}, ${item.size} bytes) is a file: ${pasta.home?.origin ?? ""}/api/items/${item.id}/raw`;
       },
     }),
 
     add: method({
-      about: "Put text on a scratchpad.",
+      about: "Put text in a pot.",
       who: ["member", "guest", "agent"],
       changes: true,
       input: z.object({
@@ -311,7 +314,7 @@ export function methods(pasta: Pasta): Table {
     }),
 
     put: method({
-      about: "Put a file that is on this machine on a scratchpad. The core reads it, so give its whole path.",
+      about: "Put a file that is on this machine in a pot. The core reads it, so give its whole path.",
       changes: true,
       input: z.object({
         path: z.string().min(1).describe("The file's whole path, like /home/you/photo.jpg."),
@@ -335,7 +338,7 @@ export function methods(pasta: Pasta): Table {
     }),
 
     archive: method({
-      about: "Shelve an item: off the scratchpad, into the pantry.",
+      about: "Shelve an item: out of the pot, into the pantry.",
       who: ["member", "guest"],
       changes: true,
       input: z.object({ id }),
@@ -350,7 +353,7 @@ export function methods(pasta: Pasta): Table {
     }),
 
     restore: method({
-      about: "Take an item out of the pantry, back onto the scratchpad.",
+      about: "Take an item out of the pantry, back into the pot.",
       who: ["member", "guest"],
       changes: true,
       input: z.object({ id }),
@@ -365,7 +368,7 @@ export function methods(pasta: Pasta): Table {
     }),
 
     clear: method({
-      about: "Shelve everything on a scratchpad.",
+      about: "Shelve everything in a pot.",
       who: ["member", "guest"],
       changes: true,
       input: z.object({ space, for: forLogin }),
@@ -412,7 +415,7 @@ export function methods(pasta: Pasta): Table {
     }),
 
     move: method({
-      about: "Move an item between a person's own scratchpad, Everyone's, and the pots they are in.",
+      about: "Move an item to another pot: Mine, Everyone, or a pot the person is in.",
       who: ["member", "guest"],
       changes: true,
       input: z.object({ id, to: z.string().min(1).describe("`mine`, `all`, or the name of a pot."), for: forLogin }),
@@ -420,7 +423,7 @@ export function methods(pasta: Pasta): Table {
       run(ctx, input) {
         const item = found(ctx, input.id);
         if (input.to === "mine" && input.for === undefined && !pasta.who(ctx.caller, ctx.db).login) {
-          throw new RpcError("invalid", "there is no scratchpad of your own without a Tailscale login");
+          throw new RpcError("invalid", "there is no Mine pot without a Tailscale login");
         }
         const to = ownerOf(ctx, { space: input.to, for: input.for });
         const store = pasta.store(ctx.db);
@@ -434,7 +437,7 @@ export function methods(pasta: Pasta): Table {
     }),
 
     link: method({
-      about: "Give an item on Everyone's scratchpad a link anyone on the tailnet can open: named from its first words, or as asked.",
+      about: "Give an item in the Everyone pot a link anyone on the tailnet can open: named from its first words, or as asked.",
       who: ["member", "guest"],
       changes: true,
       input: z.object({ id, name: z.string().optional().describe("The link's name: words and digits joined by dashes.") }),
@@ -449,7 +452,7 @@ export function methods(pasta: Pasta): Table {
           if (RESERVED.has(slug)) throw new RpcError("invalid", `“${slug}” is taken by pasta itself`);
         }
         // Only what is on everybody's scratchpad can be shared: a person's own stays theirs.
-        if (item.owner !== COMMON) throw new RpcError("invalid", "only pasta on Everyone's scratchpad can have a link");
+        if (item.owner !== COMMON) throw new RpcError("invalid", "only pasta in the Everyone pot can have a link");
         if (!pasta.store(ctx.db).setSlug(item.id, slug)) throw new RpcError("taken", `“${slug}” is already the link of another pasta`);
         changed(ctx, item.owner);
         return pasta.store(ctx.db).get(item.id)!;
@@ -473,7 +476,7 @@ export function methods(pasta: Pasta): Table {
     }),
 
     "pot.list": method({
-      about: "The pots: scratchpads shared by a few people. A person sees the ones they are in; the owner sees them all.",
+      about: "The pots shared by a few people. A person sees the ones they are in; the owner sees them all.",
       who: ["member"],
       output: z.array(Pot),
       run(ctx) {
@@ -486,19 +489,39 @@ export function methods(pasta: Pasta): Table {
     }),
 
     "pot.make": method({
-      about: "Make a pot: a scratchpad that only the people in it can see.",
+      about: "Make a pot that only the people in it can see. Its name in addresses is made from its title unless given.",
       changes: true,
-      input: z.object({ name: potName, people }),
+      input: z.object({
+        title,
+        people,
+        name: z.string().min(1).optional().describe("Its name in addresses (`/pot/<name>`), when not the one made from its title."),
+      }),
       output: Pot,
       run(ctx, input) {
-        const name = kebab(input.name);
-        if (!name || name.length > POT_MAX || NOT_POTS.has(name)) {
-          throw new RpcError("invalid", `a pot's name is words and digits joined by dashes, at most ${POT_MAX} long, and not “mine” or “all”`);
+        const shown = cleanTitle(input.title);
+        const name = kebab(input.name ?? shown).slice(0, POT_MAX).replace(/-+$/, "");
+        if (!name || NOT_POTS.has(name)) {
+          throw new RpcError("invalid", "a pot's name in addresses needs a letter or a digit, and is not “mine” or “all”: give one with --name");
         }
         const store = pasta.store(ctx.db);
-        if (!store.makePot(name, logins(input.people))) throw new RpcError("taken", `there is a pot called “${name}” already`);
+        if (!store.makePot(name, shown, logins(input.people))) throw new RpcError("taken", `there is a pot called “${name}” already: give another with --name`);
         changed(ctx, potOwner(name));
         return store.pot(name)!;
+      },
+      show: potLine,
+    }),
+
+    "pot.rename": method({
+      about: "Change what a pot is called on the page. Its name in addresses stays.",
+      changes: true,
+      input: z.object({ name: potName, title }),
+      output: Pot,
+      run(ctx, input) {
+        const pot = potNamed(ctx, input.name);
+        const store = pasta.store(ctx.db);
+        store.retitlePot(pot.name, cleanTitle(input.title));
+        changed(ctx, potOwner(pot.name));
+        return store.pot(pot.name)!;
       },
       show: potLine,
     }),
@@ -565,9 +588,17 @@ function logins(given: string[]): string[] {
   return out;
 }
 
-/** A pot as one line in a terminal: its name, then who is in it. */
+/** A pot as one line in a terminal: its name, its title, then who is in it. */
 function potLine(pot: Pot): string {
-  return `${pot.name}  ${pot.people.length ? pot.people.join(", ") : "(nobody yet)"}`;
+  return `${pot.name}  ${pot.title}  ${pot.people.length ? pot.people.join(", ") : "(nobody yet)"}`;
+}
+
+/** A title as it is kept: on one line, with no control characters, and not too long. */
+function cleanTitle(given: string): string {
+  // eslint-disable-next-line no-control-regex
+  const out = given.replace(/[\x00-\x1f\x7f]+/g, " ").replace(/\s+/g, " ").trim().slice(0, TITLE_MAX).trim();
+  if (!out) throw new RpcError("invalid", "a pot needs a title");
+  return out;
 }
 
 /** An item as one line in a terminal: its id, then its first words or its file. */

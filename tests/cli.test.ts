@@ -112,10 +112,16 @@ test("the owner alone may act on a person's scratchpad, with --for", async () =>
 test("a pot is made by the owner, and only the people in it see it", async () => {
   const say = (login: string, path: string, body: string) => page(path, login, { method: "POST", headers: { "content-type": "text/plain" }, body });
   expect(await pasta("pot", "make", "Ana & Ben", "ana@example.com", "Ben@Example.com")).toBe(0);
-  expect(out.at(-1)).toBe("ana-ben  ana@example.com, ben@example.com");
+  expect(out.at(-1)).toBe("ana-ben  Ana & Ben  ana@example.com, ben@example.com");
   expect(await pasta("pot", "make", "ana-ben")).toBe(1);
   expect(err.at(-1)).toContain("already");
   expect(await pasta("pot", "make", "all")).toBe(1);
+  expect(await pasta("pot", "make", "🍝")).toBe(1);
+  expect(err.at(-1)).toContain("--name");
+  // A title can be anything; its address can be chosen.
+  expect(await pasta("pot", "make", "🍝 night", "--name", "Dinner")).toBe(0);
+  expect(out.at(-1)).toBe("dinner  🍝 night  (nobody yet)");
+  expect(await pasta("pot", "delete", "dinner")).toBe(0);
 
   // Ana pastes into it; Ben sees it, Cleo and a device with no login do not, and it is not on anyone's own.
   expect((await say("ana@example.com", "/api/items?space=ana-ben", "for the two of us")).status).toBe(201);
@@ -130,9 +136,11 @@ test("a pot is made by the owner, and only the people in it see it", async () =>
 
   // Its page says where it is, and the switch lists the pots the person is in.
   const html = await (await page("/pot/ana-ben", "ana@example.com")).text();
-  expect(html).toContain("<title>Pasta · ana-ben</title>");
-  expect(html).toContain('href="/pot/ana-ben" aria-current="page"');
-  expect(html).toContain('"space":"ana-ben","pots":["ana-ben"]');
+  expect(html).toContain("<title>Pasta · Ana &#38; Ben</title>");
+  expect(html).toContain('<div class="t-menu-label">Pots</div><a class="t-menu-item" href="/">Mine</a><a class="t-menu-item" href="/all">Everyone</a>');
+  expect(html).toContain('href="/pot/ana-ben" aria-current="page">Ana &#38; Ben</a>');
+  const boot = JSON.parse(/<script type="application\/json" id="boot">(.*?)<\/script>/s.exec(html)![1]!);
+  expect(boot).toMatchObject({ space: "ana-ben", pots: [{ name: "ana-ben", title: "Ana & Ben" }] });
   expect(await (await page("/", "cleo@example.com")).text()).not.toContain("popovertarget=\"places\"");
 
   // Things move in and out, and cannot be linked while in it.
@@ -157,13 +165,15 @@ test("a pot is made by the owner, and only the people in it see it", async () =>
 
   // Taken out, Ben no longer sees it; put back, he does.
   expect(await pasta("pot", "remove", "ana-ben", "ben@example.com")).toBe(0);
-  expect(out.at(-1)).toBe("ana-ben  ana@example.com");
+  expect(out.at(-1)).toBe("ana-ben  Ana & Ben  ana@example.com");
   expect((await page("/api/items?space=ana-ben", "ben@example.com")).status).toBe(404);
   expect((await page(`/api/items/${id}`, "ben@example.com")).status).toBe(404);
   expect(await pasta("pot", "add", "ana-ben", "ben@example.com", "cleo@example.com")).toBe(0);
   expect(await texts("cleo@example.com", "?space=ana-ben")).toEqual(["from the owner", "for the two of us"]);
+  // Renamed, it keeps its address; a pot can be named by its title too.
+  expect(await pasta("pot", "rename", "Ana & Ben", "Ana, Ben & Cleo")).toBe(0);
   expect(await pasta("pot", "list")).toBe(0);
-  expect(out.at(-1)).toBe("ana-ben  ana@example.com, ben@example.com, cleo@example.com");
+  expect(out.at(-1)).toBe("ana-ben  Ana, Ben & Cleo  ana@example.com, ben@example.com, cleo@example.com");
 
   // A pot with things in it is only deleted with them.
   expect(await pasta("pot", "delete", "ana-ben")).toBe(1);

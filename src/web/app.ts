@@ -47,11 +47,11 @@ const touch = matchMedia("(pointer: coarse)").matches;
 let view: View = "pad";
 /** Which scratchpad this page is: the person's own (`/`), the one everybody shares (`/all`), or a pot (`/pot/<name>`). */
 let space: string = /^\/pot\/([^/]+)/.exec(location.pathname)?.[1] ?? (location.pathname.startsWith("/all") ? "all" : "mine");
-/** The pots this person is in, by name. */
-let pots: string[] = [];
+/** The pots this person shares with a few others: each one's name in addresses, and its title. */
+let pots: { name: string; title: string }[] = [];
 
-/** What a scratchpad is called: Mine, Everyone, or a pot's name. */
-const placeName = (s: string): string => (s === "mine" ? "Mine" : s === "all" ? "Everyone" : s);
+/** What a pot is called: Mine, Everyone, or its title. */
+const placeName = (s: string): string => (s === "mine" ? "Mine" : s === "all" ? "Everyone" : (pots.find((p) => p.name === s)?.title ?? s));
 /** Whether the server knows who this is. Without that there is only the common scratchpad. */
 let known = false;
 let items: Item[] = [];
@@ -816,7 +816,7 @@ function card(item: Item): HTMLElement {
         void load();
       });
     };
-    const places = ["mine", "all", ...pots].filter((s) => s !== space);
+    const places = ["mine", "all", ...pots.map((p) => p.name)].filter((s) => s !== space);
     // With only one other place it goes straight there; with pots, a menu of them.
     const only = places.length === 1 ? places[0]! : null;
     const move = act("", "icon quiet", () => {
@@ -830,7 +830,7 @@ function card(item: Item): HTMLElement {
       const menu = el("div", "t-menu");
       menu.id = `move-${item.id}`;
       menu.popover = "auto";
-      menu.append(el("div", "t-menu-label", "Move to"));
+      menu.append(el("div", "t-menu-label", "Move to pot"));
       for (const to of places) {
         const entry = el("button", "t-menu-item", placeName(to));
         entry.type = "button";
@@ -923,7 +923,7 @@ function render(): void {
           : `${BOWL}<b>Nothing in the pot</b>Press <kbd>⌘V</kbd> anywhere to paste text, an image or a file, or drop one on the page.`
         : search.value.trim()
           ? "<b>No matches</b>No pasta in the pantry has those words."
-          : "<b>The pantry is empty</b>Pasta you shelve from the scratchpad is kept here.";
+          : "<b>The pantry is empty</b>Pasta you shelve from the pot is kept here.";
   }
   drawFull();
 }
@@ -1024,7 +1024,7 @@ if (vv) {
  * so that it can be read and copied at once; the rest follow a moment later.
  */
 function start(): void {
-  type Boot = { items: Item[]; partial: boolean; space?: string; pots?: string[]; me?: unknown; link?: string | null };
+  type Boot = { items: Item[]; partial: boolean; space?: string; pots?: { name: string; title: string }[]; me?: unknown; link?: string | null };
   let boot = null as Boot | null;
   try {
     boot = JSON.parse($("boot").textContent ?? "") as Boot;

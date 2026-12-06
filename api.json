@@ -2,7 +2,7 @@
   "app": "pasta",
   "methods": {
     "add": {
-      "about": "Put text on a scratchpad.",
+      "about": "Put text in a pot.",
       "who": [
         "agent",
         "guest",
@@ -21,12 +21,12 @@
             "type": "string"
           },
           "space": {
-            "description": "Whose scratchpad: `mine` (your own, when you have one), `all` (Everyone's), or the name of a pot you are in.",
+            "description": "Which pot: `mine` (your own, when you have one), `all` (Everyone), or the name of a pot you are in.",
             "type": "string",
             "minLength": 1
           },
           "for": {
-            "description": "The owner alone: act on this person's scratchpad, by their Tailscale login.",
+            "description": "The owner alone: act on this person's Mine pot, by their Tailscale login.",
             "type": "string",
             "minLength": 1
           }
@@ -127,7 +127,7 @@
       }
     },
     "archive": {
-      "about": "Shelve an item: off the scratchpad, into the pantry.",
+      "about": "Shelve an item: out of the pot, into the pantry.",
       "who": [
         "guest",
         "member"
@@ -237,7 +237,7 @@
       }
     },
     "clear": {
-      "about": "Shelve everything on a scratchpad.",
+      "about": "Shelve everything in a pot.",
       "who": [
         "guest",
         "member"
@@ -246,12 +246,12 @@
         "type": "object",
         "properties": {
           "space": {
-            "description": "Whose scratchpad: `mine` (your own, when you have one), `all` (Everyone's), or the name of a pot you are in.",
+            "description": "Which pot: `mine` (your own, when you have one), `all` (Everyone), or the name of a pot you are in.",
             "type": "string",
             "minLength": 1
           },
           "for": {
-            "description": "The owner alone: act on this person's scratchpad, by their Tailscale login.",
+            "description": "The owner alone: act on this person's Mine pot, by their Tailscale login.",
             "type": "string",
             "minLength": 1
           }
@@ -419,7 +419,7 @@
       }
     },
     "link": {
-      "about": "Give an item on Everyone's scratchpad a link anyone on the tailnet can open: named from its first words, or as asked.",
+      "about": "Give an item in the Everyone pot a link anyone on the tailnet can open: named from its first words, or as asked.",
       "who": [
         "guest",
         "member"
@@ -533,7 +533,7 @@
       }
     },
     "list": {
-      "about": "What is on a scratchpad, newest first, or in its pantry (the archive).",
+      "about": "What is in a pot, newest first, or in its pantry (the archive).",
       "who": [
         "agent",
         "guest",
@@ -544,12 +544,12 @@
         "type": "object",
         "properties": {
           "space": {
-            "description": "Whose scratchpad: `mine` (your own, when you have one), `all` (Everyone's), or the name of a pot you are in.",
+            "description": "Which pot: `mine` (your own, when you have one), `all` (Everyone), or the name of a pot you are in.",
             "type": "string",
             "minLength": 1
           },
           "archived": {
-            "description": "The pantry instead of the scratchpad.",
+            "description": "The pantry instead of the pot.",
             "type": "boolean"
           },
           "q": {
@@ -557,7 +557,7 @@
             "type": "string"
           },
           "for": {
-            "description": "The owner alone: act on this person's scratchpad, by their Tailscale login.",
+            "description": "The owner alone: act on this person's Mine pot, by their Tailscale login.",
             "type": "string",
             "minLength": 1
           }
@@ -669,7 +669,7 @@
       }
     },
     "move": {
-      "about": "Move an item between a person's own scratchpad, Everyone's, and the pots they are in.",
+      "about": "Move an item to another pot: Mine, Everyone, or a pot the person is in.",
       "who": [
         "guest",
         "member"
@@ -688,7 +688,7 @@
             "description": "`mine`, `all`, or the name of a pot."
           },
           "for": {
-            "description": "The owner alone: act on this person's scratchpad, by their Tailscale login.",
+            "description": "The owner alone: act on this person's Mine pot, by their Tailscale login.",
             "type": "string",
             "minLength": 1
           }
@@ -798,7 +798,7 @@
           "name": {
             "type": "string",
             "minLength": 1,
-            "description": "The pot's name: lowercase words and digits joined by dashes."
+            "description": "The pot's name in addresses, like ana-me, or its title."
           },
           "people": {
             "type": "array",
@@ -819,7 +819,11 @@
         "properties": {
           "name": {
             "type": "string",
-            "description": "Its name: lowercase words and digits joined by dashes."
+            "description": "Its name in addresses (`/pot/<name>`): lowercase words and digits joined by dashes."
+          },
+          "title": {
+            "type": "string",
+            "description": "What it is called on the page, like “Ana & Me”."
           },
           "created": {
             "type": "integer",
@@ -837,6 +841,7 @@
         },
         "required": [
           "name",
+          "title",
           "created",
           "people"
         ],
@@ -852,7 +857,7 @@
           "name": {
             "type": "string",
             "minLength": 1,
-            "description": "The pot's name: lowercase words and digits joined by dashes."
+            "description": "The pot's name in addresses, like ana-me, or its title."
           },
           "toss": {
             "description": "Toss what is in it, for good.",
@@ -885,7 +890,7 @@
       }
     },
     "pot.list": {
-      "about": "The pots: scratchpads shared by a few people. A person sees the ones they are in; the owner sees them all.",
+      "about": "The pots shared by a few people. A person sees the ones they are in; the owner sees them all.",
       "who": [
         "member"
       ],
@@ -900,7 +905,11 @@
           "properties": {
             "name": {
               "type": "string",
-              "description": "Its name: lowercase words and digits joined by dashes."
+              "description": "Its name in addresses (`/pot/<name>`): lowercase words and digits joined by dashes."
+            },
+            "title": {
+              "type": "string",
+              "description": "What it is called on the page, like “Ana & Me”."
             },
             "created": {
               "type": "integer",
@@ -918,6 +927,7 @@
           },
           "required": [
             "name",
+            "title",
             "created",
             "people"
           ],
@@ -926,15 +936,15 @@
       }
     },
     "pot.make": {
-      "about": "Make a pot: a scratchpad that only the people in it can see.",
+      "about": "Make a pot that only the people in it can see. Its name in addresses is made from its title unless given.",
       "who": [],
       "input": {
         "type": "object",
         "properties": {
-          "name": {
+          "title": {
             "type": "string",
             "minLength": 1,
-            "description": "The pot's name: lowercase words and digits joined by dashes."
+            "description": "What the pot is called on the page, like “Ana & Me”."
           },
           "people": {
             "type": "array",
@@ -943,10 +953,15 @@
               "minLength": 1
             },
             "description": "Tailscale logins, like someone@github."
+          },
+          "name": {
+            "description": "Its name in addresses (`/pot/<name>`), when not the one made from its title.",
+            "type": "string",
+            "minLength": 1
           }
         },
         "required": [
-          "name",
+          "title",
           "people"
         ]
       },
@@ -955,7 +970,11 @@
         "properties": {
           "name": {
             "type": "string",
-            "description": "Its name: lowercase words and digits joined by dashes."
+            "description": "Its name in addresses (`/pot/<name>`): lowercase words and digits joined by dashes."
+          },
+          "title": {
+            "type": "string",
+            "description": "What it is called on the page, like “Ana & Me”."
           },
           "created": {
             "type": "integer",
@@ -973,6 +992,7 @@
         },
         "required": [
           "name",
+          "title",
           "created",
           "people"
         ],
@@ -988,7 +1008,7 @@
           "name": {
             "type": "string",
             "minLength": 1,
-            "description": "The pot's name: lowercase words and digits joined by dashes."
+            "description": "The pot's name in addresses, like ana-me, or its title."
           },
           "people": {
             "type": "array",
@@ -1009,7 +1029,11 @@
         "properties": {
           "name": {
             "type": "string",
-            "description": "Its name: lowercase words and digits joined by dashes."
+            "description": "Its name in addresses (`/pot/<name>`): lowercase words and digits joined by dashes."
+          },
+          "title": {
+            "type": "string",
+            "description": "What it is called on the page, like “Ana & Me”."
           },
           "created": {
             "type": "integer",
@@ -1027,6 +1051,63 @@
         },
         "required": [
           "name",
+          "title",
+          "created",
+          "people"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "pot.rename": {
+      "about": "Change what a pot is called on the page. Its name in addresses stays.",
+      "who": [],
+      "input": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The pot's name in addresses, like ana-me, or its title."
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "description": "What the pot is called on the page, like “Ana & Me”."
+          }
+        },
+        "required": [
+          "name",
+          "title"
+        ]
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Its name in addresses (`/pot/<name>`): lowercase words and digits joined by dashes."
+          },
+          "title": {
+            "type": "string",
+            "description": "What it is called on the page, like “Ana & Me”."
+          },
+          "created": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "When it was made, in milliseconds since 1970."
+          },
+          "people": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The Tailscale logins of the people in it, in order."
+          }
+        },
+        "required": [
+          "name",
+          "title",
           "created",
           "people"
         ],
@@ -1034,7 +1115,7 @@
       }
     },
     "put": {
-      "about": "Put a file that is on this machine on a scratchpad. The core reads it, so give its whole path.",
+      "about": "Put a file that is on this machine in a pot. The core reads it, so give its whole path.",
       "who": [],
       "input": {
         "type": "object",
@@ -1049,12 +1130,12 @@
             "type": "string"
           },
           "space": {
-            "description": "Whose scratchpad: `mine` (your own, when you have one), `all` (Everyone's), or the name of a pot you are in.",
+            "description": "Which pot: `mine` (your own, when you have one), `all` (Everyone), or the name of a pot you are in.",
             "type": "string",
             "minLength": 1
           },
           "for": {
-            "description": "The owner alone: act on this person's scratchpad, by their Tailscale login.",
+            "description": "The owner alone: act on this person's Mine pot, by their Tailscale login.",
             "type": "string",
             "minLength": 1
           }
@@ -1155,7 +1236,7 @@
       }
     },
     "raw": {
-      "about": "The newest item on a scratchpad as it was pasted, or the one with an id. A file is described, with where to fetch it.",
+      "about": "The newest item in a pot as it was pasted, or the one with an id. A file is described, with where to fetch it.",
       "who": [
         "agent",
         "guest",
@@ -1171,12 +1252,12 @@
             "description": "The item's id."
           },
           "space": {
-            "description": "Whose scratchpad: `mine` (your own, when you have one), `all` (Everyone's), or the name of a pot you are in.",
+            "description": "Which pot: `mine` (your own, when you have one), `all` (Everyone), or the name of a pot you are in.",
             "type": "string",
             "minLength": 1
           },
           "for": {
-            "description": "The owner alone: act on this person's scratchpad, by their Tailscale login.",
+            "description": "The owner alone: act on this person's Mine pot, by their Tailscale login.",
             "type": "string",
             "minLength": 1
           }
@@ -1188,7 +1269,7 @@
       }
     },
     "restore": {
-      "about": "Take an item out of the pantry, back onto the scratchpad.",
+      "about": "Take an item out of the pantry, back into the pot.",
       "who": [
         "guest",
         "member"

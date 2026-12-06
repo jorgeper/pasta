@@ -6,6 +6,11 @@ What changed for the people who use pasta, newest first.
 
 ### Added
 
-- Pots: scratchpads for a few people, such as you and a friend, that nobody else can see. The owner makes them
-  and says who is in them with `pasta pot`; the people in one find it in the top bar's list beside Mine and
-  Everyone, and can move things in and out of it.
+- Pots for a few people, such as you and a friend, that nobody else can see. The owner makes one with `pasta pot
+  make`, gives it a title like “Ana & Me”, and says who is in it. The people in it find it in the top bar's list
+  of pots beside Mine and Everyone, and can move things in and out of it.
+
+### Changed
+
+- The page calls your scratchpad and the shared one pots now: Mine and Everyone. The first tab is Pot, beside
+  the Pantry.

@@ -36,9 +36,10 @@ export const potOwner = (name: string): string => `pot:${name}`;
 /** The pot an owner is, or null for a person's own scratchpad and the common one. */
 export const potOf = (owner: string): string | null => (owner.startsWith("pot:") ? owner.slice(4) : null);
 
-/** A scratchpad shared by the few people in it. Only the owner makes one and says who is in it. */
+/** A pot shared by the few people in it. Only the owner makes one and says who is in it. */
 export const Pot = z.object({
-  name: z.string().describe("Its name: lowercase words and digits joined by dashes."),
+  name: z.string().describe("Its name in addresses (`/pot/<name>`): lowercase words and digits joined by dashes."),
+  title: z.string().describe("What it is called on the page, like “Ana & Me”."),
   created: z.number().int().describe("When it was made, in milliseconds since 1970."),
   people: z.array(z.string()).describe("The Tailscale logins of the people in it, in order."),
 });
@@ -88,7 +89,7 @@ export function tables(db: Database): void {
 
 /** Pots, and who is in each: the store's second migration. */
 export function pots(db: Database): void {
-  db.exec("CREATE TABLE pots (name TEXT PRIMARY KEY, created INTEGER NOT NULL) STRICT");
+  db.exec("CREATE TABLE pots (name TEXT PRIMARY KEY, title TEXT NOT NULL, created INTEGER NOT NULL) STRICT");
   db.exec(
     "CREATE TABLE pot_people (pot TEXT NOT NULL REFERENCES pots (name) ON DELETE CASCADE, login TEXT NOT NULL, PRIMARY KEY (pot, login)) STRICT",
   );
@@ -206,7 +207,7 @@ export class Store {
 
   /** A pot, with the people in it, or null when there is none of that name. */
   pot(name: string): Pot | null {
-    const row = this.db.query("SELECT name, created FROM pots WHERE name = ?").get(name) as { name: string; created: number } | null;
+    const row = this.db.query("SELECT name, title, created FROM pots WHERE name = ?").get(name) as { name: string; title: string; created: number } | null;
     if (!row) return null;
     const people = (this.db.query("SELECT login FROM pot_people WHERE pot = ? ORDER BY rowid").all(name) as { login: string }[]).map((r) => r.login);
     return { ...row, people };
@@ -228,13 +229,17 @@ export class Store {
   }
 
   /** A new pot with these people in it. False if there is one of that name already. */
-  makePot(name: string, people: string[]): boolean {
+  makePot(name: string, title: string, people: string[]): boolean {
     if (this.pot(name)) return false;
     this.db.transaction(() => {
-      this.db.query("INSERT INTO pots (name, created) VALUES (?, ?)").run(name, Date.now());
+      this.db.query("INSERT INTO pots (name, title, created) VALUES (?, ?, ?)").run(name, title, Date.now());
       this.addPeople(name, people);
     })();
     return true;
+  }
+
+  retitlePot(name: string, title: string): void {
+    this.db.query("UPDATE pots SET title = ? WHERE name = ?").run(title, name);
   }
 
   addPeople(name: string, people: string[]): void {

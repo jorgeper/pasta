@@ -79,25 +79,27 @@ export function pastaDef(settings: Settings): AppDef {
     const pot = potOf(owner);
     const common = owner === COMMON;
     const space = pot ?? (common ? "all" : "mine");
-    const pots = me.login ? store.pots(me.login).map((p) => p.name) : [];
+    const pots = me.login ? store.pots(me.login).map((p) => ({ name: p.name, title: p.title })) : [];
     const boot = bootJson({ items, partial: items.length < all.length, space, pots, me: me.login ? me : null, link });
     const first = all[0];
     const preload = first && first.stored === "file" && first.mime.startsWith("image/") ? `<link rel="preload" as="image" href="/api/items/${first.id}/raw">\n` : "";
-    // The name in the top bar. For a person with a login it is also the switch between their own, the common one
-    // and the pots they are in: a link to the other when there are only two, a menu when there are pots.
+    // The name in the top bar. For a person with a login it is also the switch between their pots: Mine, Everyone
+    // and the ones they share with a few people. A link to the other when there are only two, a menu when there are more.
     const dot = liveMark(false);
-    const here = escapeHtml(placeName(space));
+    const titles = new Map(pots.map((p) => [p.name, p.title]));
+    const nameOf = (s: string): string => titles.get(s) ?? placeName(s);
+    const here = escapeHtml(nameOf(space));
     let top: string;
     if (!me.login) top = `<span class="t-brand who">${dot}<span class="t-brand-name">Pasta</span></span>`;
     else if (pots.length === 0) {
-      top = `<a class="t-brand who switch" href="${common ? "/" : "/all"}" title="${common ? "Everyone's scratchpad. Switch to yours" : "Your scratchpad. Switch to everyone's"}">${dot}<span class="t-brand-name">${here}</span>${SWAP}</a>`;
+      top = `<a class="t-brand who switch" href="${common ? "/" : "/all"}" title="${common ? "Everyone's pot. Switch to yours" : "Your pot. Switch to Everyone"}">${dot}<span class="t-brand-name">${here}</span>${SWAP}</a>`;
     } else {
-      const entries = ["mine", "all", ...pots]
-        .map((s) => `<a class="t-menu-item" href="${escapeHtml(placePath(s))}"${s === space ? ' aria-current="page"' : ""}>${escapeHtml(placeName(s))}</a>`)
+      const entries = ["mine", "all", ...pots.map((p) => p.name)]
+        .map((s) => `<a class="t-menu-item" href="${escapeHtml(placePath(s))}"${s === space ? ' aria-current="page"' : ""}>${escapeHtml(nameOf(s))}</a>`)
         .join("");
       top =
-        `<button class="t-brand who switch" type="button" popovertarget="places" title="Switch scratchpads">${dot}<span class="t-brand-name">${here}</span>${SWAP}</button>` +
-        `<div class="t-menu" id="places" popover>${entries}</div>`;
+        `<button class="t-brand who switch" type="button" popovertarget="places" title="Switch pots">${dot}<span class="t-brand-name">${here}</span>${SWAP}</button>` +
+        `<div class="t-menu" id="places" popover><div class="t-menu-label">Pots</div>${entries}</div>`;
     }
     const html = template
       .replace("__BOOT__", () => boot)
@@ -287,7 +289,7 @@ export function pastaDef(settings: Settings): AppDef {
         // For a terminal: `curl https://pasta…/raw` prints the newest thing on the scratchpad (`/all/raw`, the common one).
         if (path === "/raw" || path === "/all/raw") {
           const item = store.latest(pasta.ownerFor(core.db, whoIs(ctx), path === "/raw" ? "mine" : "all"));
-          return item ? raw(store, item, false) : fail(404, "the scratchpad is empty");
+          return item ? raw(store, item, false) : fail(404, "the pot is empty");
         }
         // A shared link, `/<slug>`, to one thing on everybody's scratchpad (or in its archive).
         // A browser gets a page; a terminal, and `/<slug>/raw`, get the thing itself.
@@ -463,12 +465,12 @@ function liveMark(on: boolean): string {
   );
 }
 
-/** What a scratchpad is called in the top bar: `mine`, `all`, or a pot's own name. */
+/** What Mine and Everyone are called in the top bar; any other pot is called by its title. */
 function placeName(space: string): string {
   return space === "mine" ? "Mine" : space === "all" ? "Everyone" : space;
 }
 
-/** Where a scratchpad's page is. */
+/** Where a pot's page is. */
 function placePath(space: string): string {
   return space === "mine" ? "/" : space === "all" ? "/all" : `/pot/${space}`;
 }
