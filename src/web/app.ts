@@ -7,6 +7,12 @@ import { applyMotion, ask, askText, copy, getMotion, getTheme, icon, setTheme, t
 // (`data-motion` in index.html); tofu's script, having no choice to apply, takes that away, and this puts it back.
 if (getMotion() === "system") applyMotion("full");
 import { detect, URL_ANY, type Kind } from "../detect.ts";
+import { chosenLang, errorIn, LANG_COOKIE, type Lang, t } from "../i18n.ts";
+
+/** The language the server drew the page in, which everything the script says follows. */
+const lang: Lang = document.documentElement.lang === "es" ? "es" : "en";
+/** An English phrase in the page's language. */
+const tr = (phrase: string, ...words: (string | number)[]): string => t(lang, phrase, ...words);
 
 interface Item {
   id: string;
@@ -27,7 +33,7 @@ interface Item {
 type View = "pad" | "archive" | "settings";
 
 const KINDS: Kind[] = ["text", "link", "markdown", "code"];
-const KIND_NAME: Record<Kind, string> = { text: "Text", link: "Link", markdown: "Markdown", code: "Code" };
+const KIND_NAME: Record<Kind, string> = { text: tr("Text"), link: tr("Link"), markdown: tr("Markdown"), code: tr("Code") };
 
 function $<T extends HTMLElement>(id: string): T {
   return document.getElementById(id) as T;
@@ -51,7 +57,7 @@ let space: string = /^\/pot\/([^/]+)/.exec(location.pathname)?.[1] ?? (location.
 let pots: { name: string; title: string }[] = [];
 
 /** What a pot is called: Mine, Everyone, or its title. */
-const placeName = (s: string): string => (s === "mine" ? "Mine" : s === "all" ? "Everyone" : (pots.find((p) => p.name === s)?.title ?? s));
+const placeName = (s: string): string => (s === "mine" ? tr("Mine") : s === "all" ? tr("Everyone") : (pots.find((p) => p.name === s)?.title ?? s));
 /** Whether the server knows who this is. Without that there is only the common scratchpad. */
 let known = false;
 let items: Item[] = [];
@@ -72,7 +78,8 @@ async function call<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(path, init);
   if (!res.ok) {
     const body = (await res.json().catch(() => null)) as { error?: string } | null;
-    throw new Error(body?.error ?? (res.status === 413 ? "that is too large" : `failed (${res.status})`));
+    // The server says what went wrong in English; it is said here in the page's language.
+    throw new Error(body?.error ? errorIn(lang, body.error) : res.status === 413 ? tr("that is too large") : tr("failed ({0})", res.status));
   }
   return (await res.json()) as T;
 }
@@ -96,7 +103,7 @@ async function load(told = false): Promise<void> {
   // A twirl while the pantry is slow to come, and only then.
   const slow = window.setTimeout(() => {
     if (mine !== loads || view !== "archive" || items.length > 0) return;
-    empty.innerHTML = `${TWIRL}<small>Fetching from the pantry…</small>`;
+    empty.innerHTML = `${TWIRL}<small>${tr("Fetching from the pantry…")}</small>`;
     empty.hidden = false;
   }, 300);
   try {
@@ -126,7 +133,7 @@ function connect(): void {
 
 function online(on: boolean): void {
   $("dot").classList.toggle("on", on);
-  $("dot").title = on ? "Connected" : "Reconnecting";
+  $("dot").title = tr(on ? "Connected" : "Reconnecting");
   $("offline").hidden = on;
 }
 
@@ -182,7 +189,7 @@ async function addText(text: string): Promise<void> {
       if (!items.some((i) => i.id === item.id)) items.unshift(item);
     }
   } catch (err) {
-    oops(`Not added: ${message(err)}`);
+    oops(tr("Not added: {0}", message(err)));
     // The words go back in the box, so they are not lost.
     if (box.value === "") {
       box.value = text;
@@ -223,7 +230,7 @@ async function added(request: Promise<{ items: Item[] }>): Promise<void> {
     render();
     toTop();
   } catch (err) {
-    oops(`Not added: ${message(err)}`);
+    oops(tr("Not added: {0}", message(err)));
   }
 }
 
@@ -237,7 +244,7 @@ function message(err: unknown): string {
 async function pasteFromClipboard(): Promise<void> {
   if (!navigator.clipboard?.read) {
     box.focus();
-    toast(touch ? "Hold the box and choose Paste" : "Press ⌘V or Ctrl+V");
+    toast(tr(touch ? "Hold the box and choose Paste" : "Press ⌘V or Ctrl+V"));
     return;
   }
   try {
@@ -256,11 +263,11 @@ async function pasteFromClipboard(): Promise<void> {
         }
       }
     }
-    if (!any) toast("Nothing on the clipboard to paste");
+    if (!any) toast(tr("Nothing on the clipboard to paste"));
   } catch (err) {
     // The person dismissed the browser's own question, or the browser refused.
     if (err instanceof DOMException && err.name === "NotAllowedError") return;
-    oops(`Could not read the clipboard: ${message(err)}`);
+    oops(tr("Could not read the clipboard: {0}", message(err)));
   }
 }
 
@@ -311,7 +318,7 @@ function boxChanged(): void {
   box.style.height = `${box.scrollHeight}px`;
   const has = box.value.trim() !== "";
   app.classList.toggle("has-text", has);
-  send.title = has ? "Add" : "Paste from the clipboard";
+  send.title = tr(has ? "Add" : "Paste from the clipboard");
   send.setAttribute("aria-label", send.title);
 }
 
@@ -355,29 +362,29 @@ function pngOf(item: Item): Promise<Blob> {
     canvas.height = bitmap.height;
     canvas.getContext("2d")!.drawImage(bitmap, 0, 0);
     return await new Promise<Blob>((resolve, reject) =>
-      canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("could not make a PNG"))), "image/png"),
+      canvas.toBlob((b) => (b ? resolve(b) : reject(new Error(tr("could not make a PNG")))), "image/png"),
     );
   })();
 }
 
 /** Tofu's copy, which also works where the page is served over plain http. A refusal is an error like any other. */
 async function copyText(text: string): Promise<void> {
-  if (!(await copy(text))) throw new Error("this browser would not copy");
+  if (!(await copy(text))) throw new Error(tr("this browser would not copy"));
 }
 
 /** Copies a thing: its text, its picture, or for any other file its address. Says what it copied. */
 async function copyItem(item: Item): Promise<string> {
   if (item.stored === "text") {
     await copyText(item.text ?? "");
-    return "Al dente";
+    return tr("Al dente");
   }
   if (item.mime.startsWith("image/") && item.mime !== "image/svg+xml" && typeof ClipboardItem !== "undefined" && navigator.clipboard?.write) {
     // Safari wants the item made at once, in the press itself, with the picture to follow.
     await navigator.clipboard.write([new ClipboardItem({ "image/png": pngOf(item) })]);
-    return "Al dente";
+    return tr("Al dente");
   }
   await copyText(new URL(rawUrl(item), location.href).href);
-  return "Link copied";
+  return tr("Link copied");
 }
 
 function shareUrl(item: Item): string {
@@ -403,24 +410,30 @@ function share(button: HTMLButtonElement, item: Item): void {
   }, () => {});
   Promise.all([url, copied]).then(
     ([u]) => {
-      toast(`Copied ${u}`);
+      toast(tr("Copied {0}", u));
       button.classList.add("success");
       setTimeout(() => button.classList.remove("success"), 1200);
     },
-    (err) => oops(`Not shared: ${message(err)}`),
+    (err) => oops(tr("Not shared: {0}", message(err))),
   );
 }
 
 /** A new name for a thing's link, or none at all. */
 async function renameLink(item: Item): Promise<void> {
-  const wanted = await askText({ title: "Name this link", body: "Words joined by dashes. Leave it empty to take the link away.", value: item.slug ?? "", ok: "Save" });
+  const wanted = await askText({
+    title: tr("Name this link"),
+    body: tr("Words joined by dashes. Leave it empty to take the link away."),
+    value: item.slug ?? "",
+    ok: tr("Save"),
+    cancel: tr("Cancel"),
+  });
   if (wanted === null || wanted.trim() === item.slug) return;
   call<{ item: Item }>(`/api/items/${item.id}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ slug: wanted.trim() || null }) }).then(
     (r) => {
       item.slug = r.item.slug;
       render();
-      if (item.slug) void copyText(shareUrl(item)).then(() => toast(`Copied ${shareUrl(item)}`), () => toast(`Renamed to ${shareUrl(item)}`));
-      else toast("Link taken away");
+      if (item.slug) void copyText(shareUrl(item)).then(() => toast(tr("Copied {0}", shareUrl(item))), () => toast(tr("Renamed to {0}", shareUrl(item))));
+      else toast(tr("Link taken away"));
     },
     (err) => oops(message(err)),
   );
@@ -437,7 +450,7 @@ function copyWith(button: HTMLButtonElement, item: Item): void {
         button.classList.remove("success");
       }, 1200);
     },
-    (err) => oops(`Not copied: ${message(err)}`),
+    (err) => oops(tr("Not copied: {0}", message(err))),
   );
 }
 
@@ -492,12 +505,12 @@ function size(n: number): string {
 
 function ago(t: number): string {
   const s = Math.max(0, (Date.now() - t) / 1000);
-  if (s < 45) return "now";
-  if (s < 3600) return `${Math.round(s / 60)}m ago`;
-  if (s < 86400) return `${Math.round(s / 3600)}h ago`;
+  if (s < 45) return tr("now");
+  if (s < 3600) return tr("{0}m ago", Math.round(s / 60));
+  if (s < 86400) return tr("{0}h ago", Math.round(s / 3600));
   const d = new Date(t);
   const sameYear = d.getFullYear() === new Date().getFullYear();
-  return d.toLocaleDateString(undefined, { month: "short", day: "numeric", ...(sameYear ? {} : { year: "numeric" }) });
+  return d.toLocaleDateString(lang, { month: "short", day: "numeric", ...(sameYear ? {} : { year: "numeric" }) });
 }
 
 function link(href: string, text = href): HTMLAnchorElement {
@@ -583,7 +596,7 @@ function fileBody(item: Item): HTMLElement {
   if (item.mime.startsWith("image/")) {
     const img = el("img", "shot");
     img.src = rawUrl(item);
-    img.alt = item.name ?? "Pasted image";
+    img.alt = item.name ?? tr("Pasted image");
     img.loading = "lazy";
     img.addEventListener("click", () => {
       $<HTMLImageElement>("viewer-img").src = img.src;
@@ -595,7 +608,7 @@ function fileBody(item: Item): HTMLElement {
   const face = el("span", "t-tile");
   face.append(icon("file", 18));
   const name = el("span", "t-item-main");
-  name.append(el("span", "t-item-title", item.name ?? "File"), el("span", "t-item-sub", `${item.mime} · ${size(item.size)}`));
+  name.append(el("span", "t-item-title", item.name ?? tr("File")), el("span", "t-item-sub", `${item.mime} · ${size(item.size)}`));
   row.append(face, name);
   return row;
 }
@@ -625,7 +638,7 @@ function drop(id: string): void {
 function when(item: Item, facts: string): HTMLElement {
   const out = el("span", "t-card-meta when");
   out.append(el("span", "ago", ago(item.archived ?? item.created)), ` · ${facts}`);
-  out.title = new Date(item.created).toLocaleString();
+  out.title = new Date(item.created).toLocaleString(lang);
   return out;
 }
 
@@ -647,8 +660,8 @@ function textBody(item: Item, found: Found, raw: boolean): { node: HTMLElement; 
 function rawSwitch(item: Item, raw: boolean): HTMLElement {
   const seg = el("div", "t-seg small");
   seg.setAttribute("role", "group");
-  seg.setAttribute("aria-label", "Show");
-  for (const [words, wantsRaw] of [["Preview", false], ["Raw", true]] as const) {
+  seg.setAttribute("aria-label", tr("Show"));
+  for (const [words, wantsRaw] of [[tr("Preview"), false], [tr("Raw"), true]] as const) {
     const b = el("button", "", words);
     b.type = "button";
     b.setAttribute("aria-pressed", String(raw === wantsRaw));
@@ -700,8 +713,8 @@ function drawFull(): void {
   );
   if (canPreview(found)) bar.append(rawSwitch(item, raw));
   bar.append(
-    act("Copy", "primary copy", (b) => copyWith(b, item)),
-    act("Done", "", () => full.close()),
+    act(tr("Copy"), "primary copy", (b) => copyWith(b, item)),
+    act(tr("Done"), "", () => full.close()),
   );
   const body = el("div", "full-body");
   body.tabIndex = 0;
@@ -728,8 +741,8 @@ function card(item: Item): HTMLElement {
   if (isText) {
     const found = kindOf(item);
     const select = el("select", "t-chip kind");
-    select.title = "Show as";
-    select.setAttribute("aria-label", "Show as");
+    select.title = tr("Show as");
+    select.setAttribute("aria-label", tr("Show as"));
     for (const k of KINDS) {
       const option = el("option", "", KIND_NAME[k]);
       option.value = k;
@@ -756,20 +769,20 @@ function card(item: Item): HTMLElement {
     head.append(when(item, `${size(item.size)}${item.name ? ` · ${item.name}` : ""}${extra}`));
     if (canPreview(found)) head.append(rawSwitch(item, raw));
     const grow = act("", "icon small quiet grow", () => openFull(item.id));
-    grow.title = "Full screen";
-    grow.setAttribute("aria-label", "Full screen");
+    grow.title = tr("Full screen");
+    grow.setAttribute("aria-label", tr("Full screen"));
     grow.append(icon("expand", 17));
     head.append(grow);
   } else {
     const image = item.mime.startsWith("image/");
-    head.append(el("span", "t-chip", image ? "Image" : "File"));
+    head.append(el("span", "t-chip", tr(image ? "Image" : "File")));
     head.append(when(item, `${size(item.size)}${image && item.name ? ` · ${item.name}` : ""}`));
     body.append(fileBody(item));
   }
 
   const isImage = !isText && item.mime.startsWith("image/");
-  const copy = act(isText || isImage ? "Copy" : "Copy link", "primary copy", (b) => copyWith(b, item));
-  const download = el("a", "t-btn", "Download");
+  const copy = act(tr(isText || isImage ? "Copy" : "Copy link"), "primary copy", (b) => copyWith(b, item));
+  const download = el("a", "t-btn", tr("Download"));
   download.href = `${rawUrl(item)}?download`;
   download.download = "";
   acts.append(copy, download);
@@ -780,26 +793,26 @@ function card(item: Item): HTMLElement {
   }
   // Only what is on everybody's scratchpad can be shared.
   if (space === "all") {
-    const shareButton = act("Share", "share", (b) => share(b, item));
-    shareButton.title = item.slug ? `Copy ${shareUrl(item)}` : "Make a link to this and copy it";
+    const shareButton = act(tr("Share"), "share", (b) => share(b, item));
+    shareButton.title = item.slug ? tr("Copy {0}", shareUrl(item)) : tr("Make a link to this and copy it");
     acts.append(shareButton);
   }
   if (item.slug && space === "all") {
     // The link it has: a press renames it or takes it away.
     const chip = act(`/${item.slug}`, "small quiet slug", () => void renameLink(item));
-    chip.title = "Rename the link, or take it away";
+    chip.title = tr("Rename the link, or take it away");
     head.querySelector(".when")?.after(chip);
   }
   if (item.archived === null) {
     acts.append(
-      act("Shelve", "", () => {
+      act(tr("Shelve"), "", () => {
         drop(item.id);
         void change(`/api/items/${item.id}/archive`, "POST");
       }),
     );
   } else {
     acts.append(
-      act("Restore", "", () => {
+      act(tr("Restore"), "", () => {
         drop(item.id);
         void change(`/api/items/${item.id}/restore`, "POST");
       }),
@@ -810,9 +823,9 @@ function card(item: Item): HTMLElement {
     // To another of the person's scratchpads: their own, everybody's, or a pot they are in.
     const moveTo = (to: string): void => {
       drop(item.id);
-      toast(`Moved to ${placeName(to)}`);
+      toast(tr("Moved to {0}", placeName(to)));
       void call(`/api/items/${item.id}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ space: to }) }).catch((err) => {
-        oops(`Not moved: ${message(err)}`);
+        oops(tr("Not moved: {0}", message(err)));
         void load();
       });
     };
@@ -823,14 +836,14 @@ function card(item: Item): HTMLElement {
       if (only) moveTo(only);
     });
     move.append(icon(only === "all" ? "users" : only === "mine" ? "user" : "swap", 19));
-    move.title = only ? `Move to ${placeName(only)}` : "Move to…";
+    move.title = only ? tr("Move to {0}", placeName(only)) : tr("Move to…");
     move.setAttribute("aria-label", move.title);
     acts.append(move);
     if (!only) {
       const menu = el("div", "t-menu");
       menu.id = `move-${item.id}`;
       menu.popover = "auto";
-      menu.append(el("div", "t-menu-label", "Move to pot"));
+      menu.append(el("div", "t-menu-label", tr("Move to pot")));
       for (const to of places) {
         const entry = el("button", "t-menu-item", placeName(to));
         entry.type = "button";
@@ -843,7 +856,7 @@ function card(item: Item): HTMLElement {
   }
   // Deleting is for good, so it is asked about first.
   const bin = act("", "icon quiet", () => {
-    void ask({ title: "Toss this pasta for good?", body: "It cannot be brought back.", ok: "Toss", danger: true }).then((yes) => {
+    void ask({ title: tr("Toss this pasta for good?"), body: tr("It cannot be brought back."), ok: tr("Toss"), cancel: tr("Cancel"), danger: true }).then((yes) => {
       if (!yes) return;
       drop(item.id);
       void change(`/api/items/${item.id}`, "DELETE");
@@ -858,8 +871,8 @@ function card(item: Item): HTMLElement {
       b.classList.add("wait");
     }
   }
-  bin.title = "Toss this pasta";
-  bin.setAttribute("aria-label", "Delete");
+  bin.title = tr("Toss this pasta");
+  bin.setAttribute("aria-label", tr("Delete"));
   acts.append(bin);
 
   root.append(head, body, acts);
@@ -873,7 +886,7 @@ function clamp(root: HTMLElement, id: string): void {
   if (!body || root.querySelector(".more") || body.querySelector(".shot")) return;
   if (openIds.has(id) || body.scrollHeight <= Math.min(innerHeight * 0.64, 620) + 60) return;
   body.classList.add("clamped");
-  const more = act("Show all", "quiet more", () => {
+  const more = act(tr("Show all"), "quiet more", () => {
     openIds.add(id);
     body.classList.remove("clamped");
     more.remove();
@@ -919,11 +932,11 @@ function render(): void {
     empty.innerHTML =
       view === "pad"
         ? touch
-          ? `${BOWL}<b>Nothing in the pot</b>Tap the blue button to paste what is on your clipboard, or + to add a photo or file.`
-          : `${BOWL}<b>Nothing in the pot</b>Press <kbd>⌘V</kbd> anywhere to paste text, an image or a file, or drop one on the page.`
+          ? `${BOWL}<b>${tr("Nothing in the pot")}</b>${tr("Tap the blue button to paste what is on your clipboard, or + to add a photo or file.")}`
+          : `${BOWL}<b>${tr("Nothing in the pot")}</b>${tr("Press <kbd>⌘V</kbd> anywhere to paste text, an image or a file, or drop one on the page.")}`
         : search.value.trim()
-          ? "<b>No matches</b>No pasta in the pantry has those words."
-          : "<b>The pantry is empty</b>Pasta you shelve from the pot is kept here.";
+          ? `<b>${tr("No matches")}</b>${tr("No pasta in the pantry has those words.")}`
+          : `<b>${tr("The pantry is empty")}</b>${tr("Pasta you shelve from the pot is kept here.")}`;
   }
   drawFull();
 }
@@ -980,6 +993,21 @@ $("theme-seg").addEventListener("click", (e) => {
 // Tofu says so whenever the theme is chosen, here or in another part of the page.
 addEventListener("tofu-theme", drawTheme);
 drawTheme();
+
+// The language: Auto (the browser's), English or Spanish. The choice is a cookie, so that the server draws the page
+// in it from the first answer; choosing one draws the page again.
+function drawLang(): void {
+  const chosen = chosenLang(document.cookie) ?? "auto";
+  for (const b of $("lang-seg").querySelectorAll<HTMLButtonElement>("button")) b.setAttribute("aria-pressed", String(b.dataset.langChoice === chosen));
+}
+$("lang-seg").addEventListener("click", (e) => {
+  const choice = (e.target as HTMLElement).closest<HTMLButtonElement>("button")?.dataset.langChoice;
+  if (!choice || choice === (chosenLang(document.cookie) ?? "auto")) return;
+  document.cookie =
+    choice === "auto" ? `${LANG_COOKIE}=; path=/; max-age=0; samesite=lax` : `${LANG_COOKIE}=${choice}; path=/; max-age=${60 * 60 * 24 * 3650}; samesite=lax`;
+  location.reload();
+});
+drawLang();
 archiveAll.addEventListener("click", () => {
   items = [];
   render();

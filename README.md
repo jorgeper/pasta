@@ -36,6 +36,9 @@ It exists to replace emailing things to yourself.
 - **Live.** Every open page updates the moment something changes on another device.
 - **Settings.** The gear in the bar: light, dark or auto (what the device says), kept in that browser, and the
   versions of pasta, tofu and spacemonkey that are running. `pasta versions` prints the same.
+- **English or Spanish.** The page speaks the browser's language when it is one of these, and English
+  otherwise; Settings picks one for that browser. In Spanish, pots are cacerolas. The command line, the tools
+  for agents and this README are in English only.
 - **Fast on a slow link.** What you send appears at once and can be copied before the server has answered.
 
 ## Using it

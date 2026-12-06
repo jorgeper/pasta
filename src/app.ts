@@ -9,6 +9,7 @@ import { bundleCss, iconSvg, themeEarly } from "tofu/server";
 import pkg from "../package.json" with { type: "json" };
 import { cleanName, fileName, methods, Pasta, type Settings, versions, type Who } from "./methods.ts";
 import { COMMON, type Item, potOf, pots, type Store, tables } from "./store.ts";
+import { type Lang, langFor, t } from "./i18n.ts";
 
 export { SHAPES } from "./methods.ts";
 
@@ -38,7 +39,8 @@ interface Asset {
 /** The page's files and its policy: made once, when the core starts, and not by a command. */
 interface Site {
   assets: Map<string, Asset>;
-  template: string;
+  /** The page, in each of its languages. */
+  templates: Record<Lang, string>;
   /** Names tofu's few lines in the page by their hash, so that nothing else written into a page can run. */
   policy: string;
 }
@@ -66,8 +68,9 @@ export function pastaDef(settings: Settings): AppDef {
    * The page, with the scratchpad already in it: the newest thing is drawn, and can be copied, without the page
    * asking for anything more. If the newest is a picture, the browser is told to start fetching it at once.
    */
-  function page(store: Store, me: Who, owner: string): Asset {
-    const { template, policy } = site!;
+  function page(store: Store, me: Who, owner: string, lang: Lang): Asset {
+    const { policy } = site!;
+    const template = site!.templates[lang];
     const all = store.scratchpad(owner);
     const items: Item[] = [];
     let weight = 0;
@@ -80,26 +83,26 @@ export function pastaDef(settings: Settings): AppDef {
     const common = owner === COMMON;
     const space = pot ?? (common ? "all" : "mine");
     const pots = me.login ? store.pots(me.login).map((p) => ({ name: p.name, title: p.title })) : [];
-    const boot = bootJson({ items, partial: items.length < all.length, space, pots, me: me.login ? me : null, link });
+    const boot = bootJson({ items, partial: items.length < all.length, space, pots, me: me.login ? me : null, link, lang });
     const first = all[0];
     const preload = first && first.stored === "file" && first.mime.startsWith("image/") ? `<link rel="preload" as="image" href="/api/items/${first.id}/raw">\n` : "";
     // The name in the top bar. For a person with a login it is also the switch between their pots: Mine, Everyone
     // and the ones they share with a few people. A link to the other when there are only two, a menu when there are more.
-    const dot = liveMark(false);
+    const dot = liveMark(false, lang);
     const titles = new Map(pots.map((p) => [p.name, p.title]));
-    const nameOf = (s: string): string => titles.get(s) ?? placeName(s);
+    const nameOf = (s: string): string => titles.get(s) ?? placeName(s, lang);
     const here = escapeHtml(nameOf(space));
     let top: string;
     if (!me.login) top = `<span class="t-brand who">${dot}<span class="t-brand-name">Pasta</span></span>`;
     else if (pots.length === 0) {
-      top = `<a class="t-brand who switch" href="${common ? "/" : "/all"}" title="${common ? "Everyone's pot. Switch to yours" : "Your pot. Switch to Everyone"}">${dot}<span class="t-brand-name">${here}</span>${SWAP}</a>`;
+      top = `<a class="t-brand who switch" href="${common ? "/" : "/all"}" title="${escapeHtml(t(lang, common ? "Everyone's pot. Switch to yours" : "Your pot. Switch to Everyone"))}">${dot}<span class="t-brand-name">${here}</span>${SWAP}</a>`;
     } else {
       const entries = ["mine", "all", ...pots.map((p) => p.name)]
         .map((s) => `<a class="t-menu-item" href="${escapeHtml(placePath(s))}"${s === space ? ' aria-current="page"' : ""}>${escapeHtml(nameOf(s))}</a>`)
         .join("");
       top =
-        `<button class="t-brand who switch" type="button" popovertarget="places" title="Switch pots">${dot}<span class="t-brand-name">${here}</span>${SWAP}</button>` +
-        `<div class="t-menu" id="places" popover><div class="t-menu-label">Pots</div>${entries}</div>`;
+        `<button class="t-brand who switch" type="button" popovertarget="places" title="${escapeHtml(t(lang, "Switch pots"))}">${dot}<span class="t-brand-name">${here}</span>${SWAP}</button>` +
+        `<div class="t-menu" id="places" popover><div class="t-menu-label">${escapeHtml(t(lang, "Pots"))}</div>${entries}</div>`;
     }
     const html = template
       .replace("__BOOT__", () => boot)
@@ -110,15 +113,16 @@ export function pastaDef(settings: Settings): AppDef {
   }
 
   /** One linked thing, on a page of its own: it can be read, copied and downloaded, and nothing else. */
-  function sharedPage(item: Item): Asset {
-    const { template, policy } = site!;
-    const boot = bootJson({ items: [item], partial: false, shared: true, link });
+  function sharedPage(item: Item, lang: Lang): Asset {
+    const { policy } = site!;
+    const template = site!.templates[lang];
+    const boot = bootJson({ items: [item], partial: false, shared: true, link, lang });
     const preload = item.stored === "file" && item.mime.startsWith("image/") ? `<link rel="preload" as="image" href="/${item.slug}/raw">\n` : "";
     const html = template
       .replace('class="app pad"', 'class="app pad shared"')
       .replace("__BOOT__", () => boot)
       .replace("__PRELOAD__", preload)
-      .replace("__WHO__", `<a class="t-brand who" href="/">${liveMark(true)}<span class="t-brand-name">Pasta</span></a>`)
+      .replace("__WHO__", `<a class="t-brand who" href="/">${liveMark(true, lang)}<span class="t-brand-name">Pasta</span></a>`)
       .replace("__TITLE__", () => escapeHtml(`${item.name ?? item.slug} · Pasta`));
     return { ...make(html, "text/html; charset=utf-8"), policy };
   }
@@ -276,7 +280,7 @@ export function pastaDef(settings: Settings): AppDef {
         // The person's own scratchpad at `/`, the common one at `/all`, a pot at `/pot/<name>`.
         if (path === "/" || path === "/all" || (potSpace && !inPot![2])) {
           const me = whoIs(ctx);
-          return asset(req, page(store, me, pasta.ownerFor(core.db, me, potSpace ?? (path === "/all" ? "all" : "mine"))), "private, no-cache");
+          return asset(req, page(store, me, pasta.ownerFor(core.db, me, potSpace ?? (path === "/all" ? "all" : "mine")), langOf(req)), "private, no-cache");
         }
         if (potSpace && inPot![2] === "raw") {
           const item = store.latest(pasta.ownerFor(core.db, whoIs(ctx), potSpace));
@@ -299,7 +303,7 @@ export function pastaDef(settings: Settings): AppDef {
           if (!item || item.owner !== COMMON) return fail(404, "no such link");
           const browser = /\btext\/html\b/.test(req.headers.get("accept") ?? "");
           if (linked[2] || !browser) return raw(store, item, url.searchParams.has("download"));
-          return asset(req, sharedPage(item), "private, no-cache");
+          return asset(req, sharedPage(item, langOf(req)), "private, no-cache");
         }
       }
       // For a terminal: `… | curl --data-binary @- https://pasta…/` and `curl -T file https://pasta…/`;
@@ -386,7 +390,12 @@ async function buildSite(): Promise<Site> {
   const version = hasher.digest("hex").slice(0, 12);
   // The font most words are in is asked for at once, not when the styles are first found to need it.
   const words = [...assets.keys()].find((path) => /^\/fonts\/nunito-latin-wght-normal-/.test(path));
-  const html = (await Bun.file(join(WEB, "index.html")).text())
+  const source = await Bun.file(join(WEB, "index.html")).text();
+  // The page's words, in each language, before anything else is written into it.
+  const html = (lang: Lang): string =>
+    fill(source.replace(/\{\{([^}]+)\}\}/g, (_, phrase: string) => escapeHtml(t(lang, phrase))).replace("__LANG__", lang));
+  const fill = (page: string): string =>
+    page
     .replaceAll("__V__", version)
     .replace("__EARLY__", () => EARLY.code)
     .replace("__FONT__", words ? `<link rel="preload" as="font" type="font/woff2" href="${words}" crossorigin>\n` : "")
@@ -395,12 +404,13 @@ async function buildSite(): Promise<Site> {
     .replace(/__VERSION_([A-Z]+)__/g, (_, name: string) => escapeHtml(versions()[name.toLowerCase() as keyof ReturnType<typeof versions>] ?? ""))
     // Each of tofu's icons is drawn into the page here, so it is there before the script that would draw it.
     .replace(/(<tofu-icon\b[^>]*\bname="([a-z-]+)"[^>]*>)<\/tofu-icon>/g, (_, open: string, name: string) => `${open}${iconSvg(name as Parameters<typeof iconSvg>[0])}</tofu-icon>`);
-  assets.set("/index.html", { ...make(html, "text/html; charset=utf-8"), policy });
+  const templates = { en: html("en"), es: html("es") };
+  assets.set("/index.html", { ...make(templates.en, "text/html; charset=utf-8"), policy });
   assets.set("/icon.svg", make(await Bun.file(join(WEB, "icon.svg")).text(), "image/svg+xml"));
   // An iPhone's home screen cannot draw an SVG: it wants a square PNG, and rounds the corners itself.
   assets.set("/apple-touch-icon.png", make(await Bun.file(join(WEB, "apple-touch-icon.png")).bytes(), "image/png"));
   assets.set("/manifest.webmanifest", make(await Bun.file(join(WEB, "manifest.webmanifest")).text(), "application/manifest+json"));
-  return { assets, template: html, policy };
+  return { assets, templates, policy };
 }
 
 /**
@@ -445,7 +455,7 @@ function asset(req: Request, a: Asset, cache: string): Response {
  * slid along under a rounded window so that it seems to ripple in place (see `.wave` in app.css). Its colours are
  * pasta's own, given in app.css.
  */
-function liveMark(on: boolean): string {
+function liveMark(on: boolean, lang: Lang): string {
   const noodles = [
     [229, 144],
     [283, 144],
@@ -459,15 +469,20 @@ function liveMark(on: boolean): string {
     })
     .join("");
   return (
-    `<span class="dot${on ? " on" : ""}" id="dot" title="${on ? "Connected" : "Connecting"}"><svg class="mark" viewBox="128 88 256 340" aria-hidden="true"><g class="mark-all">` +
+    `<span class="dot${on ? " on" : ""}" id="dot" title="${t(lang, on ? "Connected" : "Connecting")}"><svg class="mark" viewBox="128 88 256 340" aria-hidden="true"><g class="mark-all">` +
     `<rect class="board" x="136" y="124" width="240" height="296" rx="44"/><rect class="clip" x="200" y="96" width="112" height="64" rx="24"/>` +
     `${noodles}<circle class="sauce" cx="318" cy="340" r="16"/></g></svg></span>`
   );
 }
 
 /** What Mine and Everyone are called in the top bar; any other pot is called by its title. */
-function placeName(space: string): string {
-  return space === "mine" ? "Mine" : space === "all" ? "Everyone" : space;
+function placeName(space: string, lang: Lang): string {
+  return space === "mine" ? t(lang, "Mine") : space === "all" ? t(lang, "Everyone") : space;
+}
+
+/** The language a page is drawn in: the one the person chose in Settings, else their browser's. */
+function langOf(req: Request): Lang {
+  return langFor(req.headers.get("cookie"), req.headers.get("accept-language"));
 }
 
 /** Where a pot's page is. */

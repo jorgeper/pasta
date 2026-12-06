@@ -198,7 +198,7 @@ test("with its full address known, any other name or plain HTTP is sent on to it
 test("the page arrives with the scratchpad in it, newest first", async () => {
   await ask("/api/archive-all", { method: "POST" });
   const boot = async () => JSON.parse(/<script type="application\/json" id="boot">(.*?)<\/script>/s.exec(await (await ask("/")).text())![1]!);
-  expect(await boot()).toEqual({ items: [], partial: false, space: "all", pots: [], me: null, link: null });
+  expect(await boot()).toEqual({ items: [], partial: false, space: "all", pots: [], me: null, link: null, lang: "en" });
 
   await ask("/api/items", { method: "POST", headers: { "content-type": "text/plain" }, body: "older" });
   await ask("/api/items", { method: "POST", headers: { "content-type": "text/plain" }, body: "</script><script>alert(1)</script> & newer" });

@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-motion="full">
+<html lang="__LANG__" data-motion="full">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
@@ -23,28 +23,28 @@ __FONT____PRELOAD__<style>__CSS__</style>
   <header class="t-bar compact">
     <div class="t-bar-in">
       __WHO__
-      <div class="t-seg t-nav" role="tablist" aria-label="View">
-        <button id="tab-pad" type="button" role="tab" aria-selected="true">Pot</button>
-        <button id="tab-archive" type="button" role="tab" aria-selected="false">Pantry</button>
+      <div class="t-seg t-nav" role="tablist" aria-label="{{View}}">
+        <button id="tab-pad" type="button" role="tab" aria-selected="true">{{Pot}}</button>
+        <button id="tab-archive" type="button" role="tab" aria-selected="false">{{Pantry}}</button>
       </div>
       <div class="t-bar-end">
-        <button class="t-btn bar-act" id="archive-all" type="button" title="Shelve all the pasta" hidden><span class="lbl">Shelve all</span><tofu-icon name="archive"></tofu-icon></button>
-        <button class="t-btn icon quiet" id="settings" type="button" title="Settings" aria-label="Settings" aria-pressed="false"><tofu-icon name="settings"></tofu-icon></button>
+        <button class="t-btn bar-act" id="archive-all" type="button" title="{{Shelve all the pasta}}" hidden><span class="lbl">{{Shelve all}}</span><tofu-icon name="archive"></tofu-icon></button>
+        <button class="t-btn icon quiet" id="settings" type="button" title="{{Settings}}" aria-label="{{Settings}}" aria-pressed="false"><tofu-icon name="settings"></tofu-icon></button>
       </div>
     </div>
   </header>
-  <div class="t-banner strip" id="offline" role="status" hidden>Reconnecting…</div>
+  <div class="t-banner strip" id="offline" role="status" hidden>{{Reconnecting…}}</div>
   <div class="composer" id="composer">
     <div class="inputs" id="pad-inputs">
-      <button class="t-btn icon add" id="add" type="button" title="Add a file or photo" aria-label="Add a file or photo"><tofu-icon name="add" size="22"></tofu-icon></button>
+      <button class="t-btn icon add" id="add" type="button" title="{{Add a file or photo}}" aria-label="{{Add a file or photo}}"><tofu-icon name="add" size="22"></tofu-icon></button>
       <input id="picker" type="file" multiple hidden>
       <div class="pill">
-        <textarea id="box" rows="3" autofocus placeholder="Throw some pasta in the pot…" aria-label="Paste or type" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea>
-        <button class="t-btn icon primary send" id="send" type="button" title="Paste from the clipboard" aria-label="Paste from the clipboard"><tofu-icon class="i-paste" name="paste" size="19"></tofu-icon><tofu-icon class="i-send" name="up" size="20"></tofu-icon></button>
+        <textarea id="box" rows="3" autofocus placeholder="{{Throw some pasta in the pot…}}" aria-label="{{Paste or type}}" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea>
+        <button class="t-btn icon primary send" id="send" type="button" title="{{Paste from the clipboard}}" aria-label="{{Paste from the clipboard}}"><tofu-icon class="i-paste" name="paste" size="19"></tofu-icon><tofu-icon class="i-send" name="up" size="20"></tofu-icon></button>
       </div>
     </div>
     <div class="inputs" id="archive-inputs" hidden>
-      <input class="t-input" id="search" type="search" placeholder="Search the pantry" aria-label="Search the pantry" autocomplete="off" autocapitalize="off" spellcheck="false">
+      <input class="t-input" id="search" type="search" placeholder="{{Search the pantry}}" aria-label="{{Search the pantry}}" autocomplete="off" autocapitalize="off" spellcheck="false">
     </div>
   </div>
   <main class="scroll" id="scroll">
@@ -52,33 +52,47 @@ __FONT____PRELOAD__<style>__CSS__</style>
     <div class="t-empty" id="empty" hidden></div>
     <div class="t-page settings-page" id="settings-page" hidden>
       <section class="t-group">
-        <h2 class="t-group-title">Appearance</h2>
+        <h2 class="t-group-title">{{Appearance}}</h2>
         <div class="t-group-body">
           <div class="t-row">
-            <span class="t-row-main">Theme</span>
-            <div class="t-seg small" role="group" aria-label="Theme" id="theme-seg">
-              <button type="button" data-theme-choice="system" aria-pressed="false">Auto</button>
-              <button type="button" data-theme-choice="light" aria-pressed="false">Light</button>
-              <button type="button" data-theme-choice="dark" aria-pressed="false">Dark</button>
+            <span class="t-row-main">{{Theme}}</span>
+            <div class="t-seg small" role="group" aria-label="{{Theme}}" id="theme-seg">
+              <button type="button" data-theme-choice="system" aria-pressed="false">{{Auto}}</button>
+              <button type="button" data-theme-choice="light" aria-pressed="false">{{Light}}</button>
+              <button type="button" data-theme-choice="dark" aria-pressed="false">{{Dark}}</button>
             </div>
           </div>
         </div>
-        <p class="t-group-foot">Auto follows this device. The choice is kept in this browser.</p>
+        <p class="t-group-foot">{{Auto follows this device. The choice is kept in this browser.}}</p>
       </section>
       <section class="t-group">
-        <h2 class="t-group-title">About</h2>
+        <h2 class="t-group-title">{{Language}}</h2>
+        <div class="t-group-body">
+          <div class="t-row">
+            <span class="t-row-main">{{Language}}</span>
+            <div class="t-seg small" role="group" aria-label="{{Language}}" id="lang-seg">
+              <button type="button" data-lang-choice="auto" aria-pressed="false">{{Auto}}</button>
+              <button type="button" data-lang-choice="en" aria-pressed="false" lang="en">English</button>
+              <button type="button" data-lang-choice="es" aria-pressed="false" lang="es">Español</button>
+            </div>
+          </div>
+        </div>
+        <p class="t-group-foot">{{Auto follows this browser's language. The choice is kept in this browser.}}</p>
+      </section>
+      <section class="t-group">
+        <h2 class="t-group-title">{{About}}</h2>
         <div class="t-group-body">
           <div class="t-row"><span class="t-row-main">Pasta</span><span class="t-row-value" id="v-pasta">__VERSION_PASTA__</span></div>
-          <div class="t-row"><span class="t-row-main">Tofu<small class="t-row-sub">The look</small></span><span class="t-row-value" id="v-tofu">__VERSION_TOFU__</span></div>
-          <div class="t-row"><span class="t-row-main">Spacemonkey<small class="t-row-sub">The service, the command line and the tools</small></span><span class="t-row-value" id="v-spacemonkey">__VERSION_SPACEMONKEY__</span></div>
+          <div class="t-row"><span class="t-row-main">Tofu<small class="t-row-sub">{{The look}}</small></span><span class="t-row-value" id="v-tofu">__VERSION_TOFU__</span></div>
+          <div class="t-row"><span class="t-row-main">Spacemonkey<small class="t-row-sub">{{The service, the command line and the tools}}</small></span><span class="t-row-value" id="v-spacemonkey">__VERSION_SPACEMONKEY__</span></div>
         </div>
       </section>
     </div>
   </main>
 </div>
 <script type="application/json" id="boot">__BOOT__</script>
-<dialog class="full" id="full" aria-label="Full screen"></dialog>
-<div class="drop" id="drop" hidden><div class="drop-in"><svg viewBox="0 0 60 40" width="72" height="48" aria-hidden="true"><path d="M6 14h48v8a24 16 0 0 1-48 0zM2 14h56" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M30 2v9M25 7l5 5 5-5" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Drop it in the pot</span></div></div>
+<dialog class="full" id="full" aria-label="{{Full screen}}"></dialog>
+<div class="drop" id="drop" hidden><div class="drop-in"><svg viewBox="0 0 60 40" width="72" height="48" aria-hidden="true"><path d="M6 14h48v8a24 16 0 0 1-48 0zM2 14h56" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M30 2v9M25 7l5 5 5-5" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg><span>{{Drop it in the pot}}</span></div></div>
 <div class="viewer" id="viewer" hidden><img class="viewer-img" id="viewer-img" alt=""></div>
 </body>
 </html>
