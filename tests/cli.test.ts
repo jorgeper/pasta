@@ -109,6 +109,72 @@ test("the owner alone may act on a person's scratchpad, with --for", async () =>
   await pasta("delete", id);
 });
 
+test("a pot is made by the owner, and only the people in it see it", async () => {
+  const say = (login: string, path: string, body: string) => page(path, login, { method: "POST", headers: { "content-type": "text/plain" }, body });
+  expect(await pasta("pot", "make", "Ana & Ben", "ana@example.com", "Ben@Example.com")).toBe(0);
+  expect(out.at(-1)).toBe("ana-ben  ana@example.com, ben@example.com");
+  expect(await pasta("pot", "make", "ana-ben")).toBe(1);
+  expect(err.at(-1)).toContain("already");
+  expect(await pasta("pot", "make", "all")).toBe(1);
+
+  // Ana pastes into it; Ben sees it, Cleo and a device with no login do not, and it is not on anyone's own.
+  expect((await say("ana@example.com", "/api/items?space=ana-ben", "for the two of us")).status).toBe(201);
+  expect(await texts("ben@example.com", "?space=ana-ben")).toEqual(["for the two of us"]);
+  expect((await page("/api/items?space=ana-ben", "cleo@example.com")).status).toBe(404);
+  expect((await page("/api/items?space=ana-ben")).status).toBe(404);
+  expect(await texts("ana@example.com")).toEqual([]);
+  const id = ((await (await page("/api/items?space=ana-ben", "ben@example.com")).json()) as { items: { id: string }[] }).items[0]!.id;
+  expect((await page(`/api/items/${id}`, "cleo@example.com")).status).toBe(404);
+  expect(await (await page("/pot/ana-ben/raw", "ben@example.com")).text()).toBe("for the two of us");
+  expect((await page("/pot/ana-ben", "cleo@example.com")).status).toBe(404);
+
+  // Its page says where it is, and the switch lists the pots the person is in.
+  const html = await (await page("/pot/ana-ben", "ana@example.com")).text();
+  expect(html).toContain("<title>Pasta · ana-ben</title>");
+  expect(html).toContain('href="/pot/ana-ben" aria-current="page"');
+  expect(html).toContain('"space":"ana-ben","pots":["ana-ben"]');
+  expect(await (await page("/", "cleo@example.com")).text()).not.toContain("popovertarget=\"places\"");
+
+  // Things move in and out, and cannot be linked while in it.
+  expect((await page(`/api/items/${id}`, "ben@example.com", { method: "PATCH", body: JSON.stringify({ slug: true }) })).status).toBe(400);
+  expect((await page(`/api/items/${id}`, "ben@example.com", { method: "PATCH", body: JSON.stringify({ space: "mine" }) })).status).toBe(200);
+  expect(await texts("ben@example.com")).toEqual(["for the two of us"]);
+  expect((await page(`/api/items/${id}`, "ben@example.com", { method: "PATCH", body: JSON.stringify({ space: "ana-ben" }) })).status).toBe(200);
+  expect((await page(`/api/items/${id}`, "cleo@example.com", { method: "PATCH", body: JSON.stringify({ space: "ana-ben" }) })).status).toBe(404);
+
+  // Only the owner makes pots and says who is in them: a person in one cannot.
+  const rpc = (method: string, params: object, login: string) =>
+    fetch(`http://127.0.0.1:${app.pagePort}/rpc`, { method: "POST", headers: { "content-type": "application/json", "tailscale-user-login": login }, body: JSON.stringify({ method, params }) });
+  expect(await (await rpc("pot.add", { name: "ana-ben", people: ["cleo@example.com"] }, "ana@example.com")).json()).toMatchObject({ ok: false, error: { code: "forbidden" } });
+  expect(await (await rpc("pot.list", {}, "ben@example.com")).json()).toMatchObject({ ok: true, result: [{ name: "ana-ben" }] });
+  expect(await (await rpc("pot.list", {}, "cleo@example.com")).json()).toEqual({ ok: true, result: [] });
+
+  // The owner reaches every pot from the command line.
+  expect(await pasta("add", "from the owner", "--space", "ana-ben")).toBe(0);
+  expect(await pasta("list", "--space", "ana-ben")).toBe(0);
+  expect(out.at(-1)!.split("\n").length).toBe(2);
+  expect(await pasta("list", "--space", "nope")).toBe(1);
+
+  // Taken out, Ben no longer sees it; put back, he does.
+  expect(await pasta("pot", "remove", "ana-ben", "ben@example.com")).toBe(0);
+  expect(out.at(-1)).toBe("ana-ben  ana@example.com");
+  expect((await page("/api/items?space=ana-ben", "ben@example.com")).status).toBe(404);
+  expect((await page(`/api/items/${id}`, "ben@example.com")).status).toBe(404);
+  expect(await pasta("pot", "add", "ana-ben", "ben@example.com", "cleo@example.com")).toBe(0);
+  expect(await texts("cleo@example.com", "?space=ana-ben")).toEqual(["from the owner", "for the two of us"]);
+  expect(await pasta("pot", "list")).toBe(0);
+  expect(out.at(-1)).toBe("ana-ben  ana@example.com, ben@example.com, cleo@example.com");
+
+  // A pot with things in it is only deleted with them.
+  expect(await pasta("pot", "delete", "ana-ben")).toBe(1);
+  expect(err.at(-1)).toContain("has 2 things in it");
+  expect(await pasta("pot", "delete", "ana-ben", "--toss")).toBe(0);
+  expect(out.at(-1)).toBe("Deleted ana-ben, and tossed 2.");
+  expect((await page(`/api/items/${id}`, "ana@example.com")).status).toBe(404);
+  expect(await pasta("pot", "list")).toBe(0);
+  expect(out.at(-1)).toBe("No pots yet.");
+});
+
 test("an agent's tools are add, list, get and raw, on Everyone's scratchpad and nobody's own", async () => {
   expect(await pasta("token", "create", "helper")).toBe(0);
   const token = out.at(-1)!;
@@ -150,6 +216,11 @@ test("an agent's tools are add, list, get and raw, on Everyone's scratchpad and 
   expect(await tool("get", { id: secret })).toEqual({ text: "no such pasta", isError: true });
   expect(await tool("raw", { id: secret })).toEqual({ text: "no such pasta", isError: true });
   expect(await tool("list", { for: "ana@example.com" })).toEqual({ text: "only the owner may act for someone else", isError: true });
+  // Nor is a pot.
+  await pasta("pot", "make", "agents-out", "ana@example.com");
+  expect(await tool("list", { space: "agents-out" })).toEqual({ text: "there is no pot called “agents-out”", isError: true });
+  expect(await tool("add", { text: "sneaking in", space: "agents-out" })).toEqual({ text: "there is no pot called “agents-out”", isError: true });
+  await pasta("pot", "delete", "agents-out");
 
   // Nothing that removes, hides or shares is a tool, and the core refuses the call itself too.
   for (const name of ["delete", "archive", "restore", "clear", "show", "move", "link", "unlink", "put", "token_create"]) {

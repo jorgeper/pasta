@@ -21,13 +21,28 @@ export const Item = z.object({
   size: z.number().int().describe("Its size in bytes."),
   text: z.string().nullable().describe("The text itself, for `text` items; null for a file."),
   show: z.string().nullable().describe("How the person asked for it to be shown, over what the page would detect."),
-  owner: z.string().describe("Whose it is: a person's Tailscale login, or \"\" for the scratchpad everybody shares."),
+  owner: z
+    .string()
+    .describe("Whose it is: a person's Tailscale login, \"\" for the scratchpad everybody shares, or `pot:<name>` for a pot shared by a few people."),
   slug: z.string().nullable().describe("Its name in a link, `/<slug>`, or null while it has no link. Anyone with the link can see it."),
 });
 export type Item = z.infer<typeof Item>;
 
 /** The owner of what everybody on the tailnet shares. */
 export const COMMON = "";
+
+/** The owner of what is in a pot: no login has a colon in it, so the two never meet. */
+export const potOwner = (name: string): string => `pot:${name}`;
+/** The pot an owner is, or null for a person's own scratchpad and the common one. */
+export const potOf = (owner: string): string | null => (owner.startsWith("pot:") ? owner.slice(4) : null);
+
+/** A scratchpad shared by the few people in it. Only the owner makes one and says who is in it. */
+export const Pot = z.object({
+  name: z.string().describe("Its name: lowercase words and digits joined by dashes."),
+  created: z.number().int().describe("When it was made, in milliseconds since 1970."),
+  people: z.array(z.string()).describe("The Tailscale logins of the people in it, in order."),
+});
+export type Pot = z.infer<typeof Pot>;
 /**
  * The owner of what was pasted before there were private scratchpads. It belongs to nobody until the first
  * person the server can name opens the page, and then it is theirs (see `claim`).
@@ -69,6 +84,15 @@ export function tables(db: Database): void {
   if (!columns.some((c) => c.name === "slug")) db.exec("ALTER TABLE items ADD COLUMN slug TEXT");
   db.exec("CREATE INDEX IF NOT EXISTS items_owner ON items (owner, archived)");
   db.exec("CREATE UNIQUE INDEX IF NOT EXISTS items_slug ON items (slug)");
+}
+
+/** Pots, and who is in each: the store's second migration. */
+export function pots(db: Database): void {
+  db.exec("CREATE TABLE pots (name TEXT PRIMARY KEY, created INTEGER NOT NULL) STRICT");
+  db.exec(
+    "CREATE TABLE pot_people (pot TEXT NOT NULL REFERENCES pots (name) ON DELETE CASCADE, login TEXT NOT NULL, PRIMARY KEY (pot, login)) STRICT",
+  );
+  db.exec("CREATE INDEX pot_people_login ON pot_people (login)");
 }
 
 /** The items in `db`, which the core opens and closes, and the uploads in the folder `blobs`. */
@@ -178,6 +202,60 @@ export class Store {
 
   setShow(id: string, show: string | null): boolean {
     return this.db.query("UPDATE items SET show = ? WHERE id = ?").run(show, id).changes > 0;
+  }
+
+  /** A pot, with the people in it, or null when there is none of that name. */
+  pot(name: string): Pot | null {
+    const row = this.db.query("SELECT name, created FROM pots WHERE name = ?").get(name) as { name: string; created: number } | null;
+    if (!row) return null;
+    const people = (this.db.query("SELECT login FROM pot_people WHERE pot = ? ORDER BY rowid").all(name) as { login: string }[]).map((r) => r.login);
+    return { ...row, people };
+  }
+
+  /** Every pot, or only the ones a person is in, oldest first. */
+  pots(login?: string): Pot[] {
+    const names = (
+      login === undefined
+        ? this.db.query("SELECT name FROM pots ORDER BY created, name").all()
+        : this.db.query("SELECT name FROM pots JOIN pot_people ON pot = name WHERE login = ? ORDER BY created, name").all(login)
+    ) as { name: string }[];
+    return names.map((r) => this.pot(r.name)!);
+  }
+
+  /** Whether a person is in a pot. */
+  inPot(name: string, login: string): boolean {
+    return this.db.query("SELECT 1 FROM pot_people WHERE pot = ? AND login = ?").get(name, login) !== null;
+  }
+
+  /** A new pot with these people in it. False if there is one of that name already. */
+  makePot(name: string, people: string[]): boolean {
+    if (this.pot(name)) return false;
+    this.db.transaction(() => {
+      this.db.query("INSERT INTO pots (name, created) VALUES (?, ?)").run(name, Date.now());
+      this.addPeople(name, people);
+    })();
+    return true;
+  }
+
+  addPeople(name: string, people: string[]): void {
+    for (const login of people) this.db.query("INSERT OR IGNORE INTO pot_people (pot, login) VALUES (?, ?)").run(name, login);
+  }
+
+  removePeople(name: string, people: string[]): void {
+    for (const login of people) this.db.query("DELETE FROM pot_people WHERE pot = ? AND login = ?").run(name, login);
+  }
+
+  /** How many things are in one owner's scratchpad and archive together. */
+  count(owner: string): number {
+    return (this.db.query("SELECT count(*) AS n FROM items WHERE owner = ?").get(owner) as { n: number }).n;
+  }
+
+  /** The pot and everything in it, gone for good. */
+  deletePot(name: string): void {
+    const owner = potOwner(name);
+    const ids = (this.db.query("SELECT id FROM items WHERE owner = ?").all(owner) as { id: string }[]).map((r) => r.id);
+    for (const id of ids) this.remove(id);
+    this.db.query("DELETE FROM pots WHERE name = ?").run(name);
   }
 
   /** Gone for good: the row and, for an upload, its file. */

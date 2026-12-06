@@ -8,7 +8,7 @@ import { type AppDef, type Caller, type Core, open, RpcError, type RouteCtx, tai
 import { bundleCss, iconSvg, themeEarly } from "tofu/server";
 import pkg from "../package.json" with { type: "json" };
 import { cleanName, fileName, methods, Pasta, type Settings, versions, type Who } from "./methods.ts";
-import { COMMON, type Item, type Store, tables } from "./store.ts";
+import { COMMON, type Item, potOf, pots, type Store, tables } from "./store.ts";
 
 export { SHAPES } from "./methods.ts";
 
@@ -76,20 +76,34 @@ export function pastaDef(settings: Settings): AppDef {
       if (items.length > 0 && weight > BOOT_MAX) break;
       items.push(item);
     }
-    const boot = bootJson({ items, partial: items.length < all.length, space: owner === COMMON ? "all" : "mine", me: me.login ? me : null, link });
+    const pot = potOf(owner);
+    const common = owner === COMMON;
+    const space = pot ?? (common ? "all" : "mine");
+    const pots = me.login ? store.pots(me.login).map((p) => p.name) : [];
+    const boot = bootJson({ items, partial: items.length < all.length, space, pots, me: me.login ? me : null, link });
     const first = all[0];
     const preload = first && first.stored === "file" && first.mime.startsWith("image/") ? `<link rel="preload" as="image" href="/api/items/${first.id}/raw">\n` : "";
-    // The name in the top bar. For a person with a login it is also the switch between their own and the common one.
+    // The name in the top bar. For a person with a login it is also the switch between their own, the common one
+    // and the pots they are in: a link to the other when there are only two, a menu when there are pots.
     const dot = liveMark(false);
-    const common = owner === COMMON;
-    const top = me.login
-      ? `<a class="t-brand who switch" href="${common ? "/" : "/all"}" title="${common ? "Everyone's scratchpad. Switch to yours" : "Your scratchpad. Switch to everyone's"}">${dot}<span class="t-brand-name">${common ? "Everyone" : "Mine"}</span>${SWAP}</a>`
-      : `<span class="t-brand who">${dot}<span class="t-brand-name">Pasta</span></span>`;
+    const here = escapeHtml(placeName(space));
+    let top: string;
+    if (!me.login) top = `<span class="t-brand who">${dot}<span class="t-brand-name">Pasta</span></span>`;
+    else if (pots.length === 0) {
+      top = `<a class="t-brand who switch" href="${common ? "/" : "/all"}" title="${common ? "Everyone's scratchpad. Switch to yours" : "Your scratchpad. Switch to everyone's"}">${dot}<span class="t-brand-name">${here}</span>${SWAP}</a>`;
+    } else {
+      const entries = ["mine", "all", ...pots]
+        .map((s) => `<a class="t-menu-item" href="${escapeHtml(placePath(s))}"${s === space ? ' aria-current="page"' : ""}>${escapeHtml(placeName(s))}</a>`)
+        .join("");
+      top =
+        `<button class="t-brand who switch" type="button" popovertarget="places" title="Switch scratchpads">${dot}<span class="t-brand-name">${here}</span>${SWAP}</button>` +
+        `<div class="t-menu" id="places" popover>${entries}</div>`;
+    }
     const html = template
       .replace("__BOOT__", () => boot)
       .replace("__PRELOAD__", preload)
-      .replace("__WHO__", top)
-      .replace("__TITLE__", me.login && common ? "Pasta · Everyone" : "Pasta");
+      .replace("__WHO__", () => top)
+      .replace("__TITLE__", () => (me.login && space !== "mine" ? `Pasta · ${here}` : "Pasta"));
     return { ...make(html, "text/html; charset=utf-8"), policy };
   }
 
@@ -163,7 +177,7 @@ export function pastaDef(settings: Settings): AppDef {
     const call = <T>(name: string, params: object): Promise<T> => core.call(ctx.caller as Caller, name, params) as Promise<T>;
     if (path === "/api/events" && method === "GET") return ctx.events();
     if (path === "/api/me" && method === "GET") return json(me);
-    const space = url.searchParams.get("space") === "all" ? "all" : "mine";
+    const space = url.searchParams.get("space") || "mine";
 
     if (path === "/api/items") {
       if (method === "GET") {
@@ -171,7 +185,7 @@ export function pastaDef(settings: Settings): AppDef {
         return json({ items: await call("list", { space, archived, q: url.searchParams.get("q") ?? undefined }) });
       }
       if (method === "POST") {
-        const owner = pasta.ownerFor(me, space);
+        const owner = pasta.ownerFor(core.db, me, space);
         const made = await take(core, owner, req, url);
         if (made.length === 0) return fail(400, "nothing was sent");
         changed(core, owner);
@@ -201,8 +215,8 @@ export function pastaDef(settings: Settings): AppDef {
           return fail(400, "bad `slug`");
         }
         if (body && "space" in body) {
-          // Moving a thing between the person's own scratchpad and the common one.
-          if (body.space !== "all" && body.space !== "mine") return fail(400, "bad `space`");
+          // Moving a thing between the person's own scratchpad, the common one and their pots.
+          if (typeof body.space !== "string" || !body.space) return fail(400, "bad `space`");
           return json({ item: await call("move", { id, to: body.space }) });
         }
         const show = body?.show;
@@ -215,7 +229,7 @@ export function pastaDef(settings: Settings): AppDef {
 
   /** Everyone who can see this scratchpad is told to look again: what a method does with `emit`. */
   function changed(core: Core, owner: string): void {
-    core.emit({ type: "change" }, owner === COMMON ? undefined : { person: owner });
+    pasta.tell(core.db, (e, to) => core.emit(e, to), owner);
   }
 
   /**
@@ -251,11 +265,20 @@ export function pastaDef(settings: Settings): AppDef {
     try {
       if (path.startsWith("/api/")) return await api(req, url, path, ctx);
 
+      // A pot: its page at `/pot/<name>`, its newest thing at `/pot/<name>/raw`, and a POST to `/pot/<name>` or a
+      // PUT to `/pot/<name>/<file>` to add, as for the other scratchpads.
+      const inPot = /^\/pot\/([a-z0-9-]{1,40})(?:\/([^/]+))?\/?$/.exec(path);
+      const potSpace = inPot?.[1];
+
       if (method === "GET" || method === "HEAD") {
-        // The person's own scratchpad at `/`, the common one at `/all`.
-        if (path === "/" || path === "/all") {
+        // The person's own scratchpad at `/`, the common one at `/all`, a pot at `/pot/<name>`.
+        if (path === "/" || path === "/all" || (potSpace && !inPot![2])) {
           const me = whoIs(ctx);
-          return asset(req, page(store, me, pasta.ownerFor(me, path === "/all" ? "all" : "mine")), "private, no-cache");
+          return asset(req, page(store, me, pasta.ownerFor(core.db, me, potSpace ?? (path === "/all" ? "all" : "mine"))), "private, no-cache");
+        }
+        if (potSpace && inPot![2] === "raw") {
+          const item = store.latest(pasta.ownerFor(core.db, whoIs(ctx), potSpace));
+          return item ? raw(store, item, false) : fail(404, "the pot is empty");
         }
         const a = assets.get(path);
         // The script's later pieces and the fonts are named by what is in them, and the first piece by `?v=`: all
@@ -263,7 +286,7 @@ export function pastaDef(settings: Settings): AppDef {
         if (a) return asset(req, a, url.searchParams.has("v") || /^\/(chunk-|fonts\/)/.test(path) ? "public, max-age=31536000, immutable" : "no-cache");
         // For a terminal: `curl https://pasta…/raw` prints the newest thing on the scratchpad (`/all/raw`, the common one).
         if (path === "/raw" || path === "/all/raw") {
-          const item = store.latest(pasta.ownerFor(whoIs(ctx), path === "/raw" ? "mine" : "all"));
+          const item = store.latest(pasta.ownerFor(core.db, whoIs(ctx), path === "/raw" ? "mine" : "all"));
           return item ? raw(store, item, false) : fail(404, "the scratchpad is empty");
         }
         // A shared link, `/<slug>`, to one thing on everybody's scratchpad (or in its archive).
@@ -279,10 +302,12 @@ export function pastaDef(settings: Settings): AppDef {
       }
       // For a terminal: `… | curl --data-binary @- https://pasta…/` and `curl -T file https://pasta…/`;
       // `…/all` and `…/all/` for the common scratchpad.
-      const put = method === "PUT" ? /^\/(all\/)?([^/]+)$/.exec(path) : null;
-      if ((method === "POST" && (path === "/" || path === "/all")) || put) {
-        const owner = pasta.ownerFor(whoIs(ctx), path === "/all" || put?.[1] ? "all" : "mine");
-        const name = put ? cleanName(decodeURIComponent(put[2]!)) : null;
+      const potPut = method === "PUT" && potSpace && inPot![2] ? inPot![2] : null;
+      const put = method === "PUT" && !potSpace ? /^\/(all\/)?([^/]+)$/.exec(path) : null;
+      if ((method === "POST" && (path === "/" || path === "/all" || (potSpace && !inPot![2]))) || put || potPut) {
+        const owner = pasta.ownerFor(core.db, whoIs(ctx), potSpace ?? (path === "/all" || put?.[1] ? "all" : "mine"));
+        const file = potPut ?? put?.[2];
+        const name = file ? cleanName(decodeURIComponent(file)) : null;
         const made = await take(core, owner, req, url, name);
         if (made.length === 0) return fail(400, "nothing was sent");
         changed(core, owner);
@@ -308,7 +333,7 @@ export function pastaDef(settings: Settings): AppDef {
     pagePort: 7278,
     env: { port: "PASTA_CORE_PORT", pagePort: "PASTA_PORT" },
     store: join(settings.dataDir, "pasta.db"),
-    migrations: [tables],
+    migrations: [tables, pots],
     maxBody: pasta.maxBytes,
     methods: methods(pasta),
     identify: tailscaleIdentity("member", { nobody: "guest" }),
@@ -436,6 +461,16 @@ function liveMark(on: boolean): string {
     `<rect class="board" x="136" y="124" width="240" height="296" rx="44"/><rect class="clip" x="200" y="96" width="112" height="64" rx="24"/>` +
     `${noodles}<circle class="sauce" cx="318" cy="340" r="16"/></g></svg></span>`
   );
+}
+
+/** What a scratchpad is called in the top bar: `mine`, `all`, or a pot's own name. */
+function placeName(space: string): string {
+  return space === "mine" ? "Mine" : space === "all" ? "Everyone" : space;
+}
+
+/** Where a scratchpad's page is. */
+function placePath(space: string): string {
+  return space === "mine" ? "/" : space === "all" ? "/all" : `/pot/${space}`;
 }
 
 /** Data for the page, safe to put inside its `<script>`. */

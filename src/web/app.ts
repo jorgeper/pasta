@@ -45,8 +45,13 @@ const archiveAll = $<HTMLButtonElement>("archive-all");
 const touch = matchMedia("(pointer: coarse)").matches;
 
 let view: View = "pad";
-/** Which scratchpad this page is: the person's own (`/`) or the one everybody shares (`/all`). */
-let space: "mine" | "all" = location.pathname.startsWith("/all") ? "all" : "mine";
+/** Which scratchpad this page is: the person's own (`/`), the one everybody shares (`/all`), or a pot (`/pot/<name>`). */
+let space: string = /^\/pot\/([^/]+)/.exec(location.pathname)?.[1] ?? (location.pathname.startsWith("/all") ? "all" : "mine");
+/** The pots this person is in, by name. */
+let pots: string[] = [];
+
+/** What a scratchpad is called: Mine, Everyone, or a pot's name. */
+const placeName = (s: string): string => (s === "mine" ? "Mine" : s === "all" ? "Everyone" : s);
 /** Whether the server knows who this is. Without that there is only the common scratchpad. */
 let known = false;
 let items: Item[] = [];
@@ -802,20 +807,39 @@ function card(item: Item): HTMLElement {
   }
   acts.append(el("span", "t-spacer"));
   if (known) {
-    // From the person's own scratchpad to everybody's, or back.
-    const to = space === "mine" ? "all" : "mine";
-    const move = act("", "icon quiet", () => {
+    // To another of the person's scratchpads: their own, everybody's, or a pot they are in.
+    const moveTo = (to: string): void => {
       drop(item.id);
-      toast(to === "all" ? "Moved to Everyone" : "Moved to Mine");
+      toast(`Moved to ${placeName(to)}`);
       void call(`/api/items/${item.id}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ space: to }) }).catch((err) => {
         oops(`Not moved: ${message(err)}`);
         void load();
       });
+    };
+    const places = ["mine", "all", ...pots].filter((s) => s !== space);
+    // With only one other place it goes straight there; with pots, a menu of them.
+    const only = places.length === 1 ? places[0]! : null;
+    const move = act("", "icon quiet", () => {
+      if (only) moveTo(only);
     });
-    move.append(icon(to === "all" ? "users" : "user", 19));
-    move.title = to === "all" ? "Move to Everyone" : "Move to Mine";
+    move.append(icon(only === "all" ? "users" : only === "mine" ? "user" : "swap", 19));
+    move.title = only ? `Move to ${placeName(only)}` : "Move to…";
     move.setAttribute("aria-label", move.title);
     acts.append(move);
+    if (!only) {
+      const menu = el("div", "t-menu");
+      menu.id = `move-${item.id}`;
+      menu.popover = "auto";
+      menu.append(el("div", "t-menu-label", "Move to"));
+      for (const to of places) {
+        const entry = el("button", "t-menu-item", placeName(to));
+        entry.type = "button";
+        entry.addEventListener("click", () => moveTo(to));
+        menu.append(entry);
+      }
+      move.setAttribute("popovertarget", menu.id);
+      acts.append(menu);
+    }
   }
   // Deleting is for good, so it is asked about first.
   const bin = act("", "icon quiet", () => {
@@ -1000,12 +1024,13 @@ if (vv) {
  * so that it can be read and copied at once; the rest follow a moment later.
  */
 function start(): void {
-  type Boot = { items: Item[]; partial: boolean; space?: "mine" | "all"; me?: unknown; link?: string | null };
+  type Boot = { items: Item[]; partial: boolean; space?: string; pots?: string[]; me?: unknown; link?: string | null };
   let boot = null as Boot | null;
   try {
     boot = JSON.parse($("boot").textContent ?? "") as Boot;
   } catch {}
   if (boot?.space) space = boot.space;
+  if (Array.isArray(boot?.pots)) pots = boot.pots;
   if (boot?.link) linkBase = boot.link;
   known = Boolean(boot?.me);
   if (!boot || !Array.isArray(boot.items)) return show("pad");

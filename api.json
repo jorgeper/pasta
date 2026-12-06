@@ -21,12 +21,9 @@
             "type": "string"
           },
           "space": {
-            "description": "Whose scratchpad: `mine` (your own, when you have one) or `all` (Everyone's).",
+            "description": "Whose scratchpad: `mine` (your own, when you have one), `all` (Everyone's), or the name of a pot you are in.",
             "type": "string",
-            "enum": [
-              "mine",
-              "all"
-            ]
+            "minLength": 1
           },
           "for": {
             "description": "The owner alone: act on this person's scratchpad, by their Tailscale login.",
@@ -103,7 +100,7 @@
           },
           "owner": {
             "type": "string",
-            "description": "Whose it is: a person's Tailscale login, or \"\" for the scratchpad everybody shares."
+            "description": "Whose it is: a person's Tailscale login, \"\" for the scratchpad everybody shares, or `pot:<name>` for a pot shared by a few people."
           },
           "slug": {
             "description": "Its name in a link, `/<slug>`, or null while it has no link. Anyone with the link can see it.",
@@ -213,7 +210,7 @@
           },
           "owner": {
             "type": "string",
-            "description": "Whose it is: a person's Tailscale login, or \"\" for the scratchpad everybody shares."
+            "description": "Whose it is: a person's Tailscale login, \"\" for the scratchpad everybody shares, or `pot:<name>` for a pot shared by a few people."
           },
           "slug": {
             "description": "Its name in a link, `/<slug>`, or null while it has no link. Anyone with the link can see it.",
@@ -249,12 +246,9 @@
         "type": "object",
         "properties": {
           "space": {
-            "description": "Whose scratchpad: `mine` (your own, when you have one) or `all` (Everyone's).",
+            "description": "Whose scratchpad: `mine` (your own, when you have one), `all` (Everyone's), or the name of a pot you are in.",
             "type": "string",
-            "enum": [
-              "mine",
-              "all"
-            ]
+            "minLength": 1
           },
           "for": {
             "description": "The owner alone: act on this person's scratchpad, by their Tailscale login.",
@@ -398,7 +392,7 @@
           },
           "owner": {
             "type": "string",
-            "description": "Whose it is: a person's Tailscale login, or \"\" for the scratchpad everybody shares."
+            "description": "Whose it is: a person's Tailscale login, \"\" for the scratchpad everybody shares, or `pot:<name>` for a pot shared by a few people."
           },
           "slug": {
             "description": "Its name in a link, `/<slug>`, or null while it has no link. Anyone with the link can see it.",
@@ -512,7 +506,7 @@
           },
           "owner": {
             "type": "string",
-            "description": "Whose it is: a person's Tailscale login, or \"\" for the scratchpad everybody shares."
+            "description": "Whose it is: a person's Tailscale login, \"\" for the scratchpad everybody shares, or `pot:<name>` for a pot shared by a few people."
           },
           "slug": {
             "description": "Its name in a link, `/<slug>`, or null while it has no link. Anyone with the link can see it.",
@@ -550,12 +544,9 @@
         "type": "object",
         "properties": {
           "space": {
-            "description": "Whose scratchpad: `mine` (your own, when you have one) or `all` (Everyone's).",
+            "description": "Whose scratchpad: `mine` (your own, when you have one), `all` (Everyone's), or the name of a pot you are in.",
             "type": "string",
-            "enum": [
-              "mine",
-              "all"
-            ]
+            "minLength": 1
           },
           "archived": {
             "description": "The pantry instead of the scratchpad.",
@@ -639,7 +630,7 @@
             },
             "owner": {
               "type": "string",
-              "description": "Whose it is: a person's Tailscale login, or \"\" for the scratchpad everybody shares."
+              "description": "Whose it is: a person's Tailscale login, \"\" for the scratchpad everybody shares, or `pot:<name>` for a pot shared by a few people."
             },
             "slug": {
               "description": "Its name in a link, `/<slug>`, or null while it has no link. Anyone with the link can see it.",
@@ -678,7 +669,7 @@
       }
     },
     "move": {
-      "about": "Move an item between a person's own scratchpad and Everyone's.",
+      "about": "Move an item between a person's own scratchpad, Everyone's, and the pots they are in.",
       "who": [
         "guest",
         "member"
@@ -693,11 +684,8 @@
           },
           "to": {
             "type": "string",
-            "enum": [
-              "mine",
-              "all"
-            ],
-            "description": "`mine` or `all`."
+            "minLength": 1,
+            "description": "`mine`, `all`, or the name of a pot."
           },
           "for": {
             "description": "The owner alone: act on this person's scratchpad, by their Tailscale login.",
@@ -775,7 +763,7 @@
           },
           "owner": {
             "type": "string",
-            "description": "Whose it is: a person's Tailscale login, or \"\" for the scratchpad everybody shares."
+            "description": "Whose it is: a person's Tailscale login, \"\" for the scratchpad everybody shares, or `pot:<name>` for a pot shared by a few people."
           },
           "slug": {
             "description": "Its name in a link, `/<slug>`, or null while it has no link. Anyone with the link can see it.",
@@ -801,6 +789,250 @@
         "additionalProperties": false
       }
     },
+    "pot.add": {
+      "about": "Put people in a pot.",
+      "who": [],
+      "input": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The pot's name: lowercase words and digits joined by dashes."
+          },
+          "people": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "description": "Tailscale logins, like someone@github."
+          }
+        },
+        "required": [
+          "name",
+          "people"
+        ]
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Its name: lowercase words and digits joined by dashes."
+          },
+          "created": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "When it was made, in milliseconds since 1970."
+          },
+          "people": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The Tailscale logins of the people in it, in order."
+          }
+        },
+        "required": [
+          "name",
+          "created",
+          "people"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "pot.delete": {
+      "about": "Delete a pot. One with things in it (in its pantry too) is kept unless `toss` says to toss them with it.",
+      "who": [],
+      "input": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The pot's name: lowercase words and digits joined by dashes."
+          },
+          "toss": {
+            "description": "Toss what is in it, for good.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name"
+        ]
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "deleted": {
+            "type": "string",
+            "description": "The pot's name."
+          },
+          "tossed": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "How many things were tossed with it."
+          }
+        },
+        "required": [
+          "deleted",
+          "tossed"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "pot.list": {
+      "about": "The pots: scratchpads shared by a few people. A person sees the ones they are in; the owner sees them all.",
+      "who": [
+        "member"
+      ],
+      "input": {
+        "type": "object",
+        "properties": {}
+      },
+      "output": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string",
+              "description": "Its name: lowercase words and digits joined by dashes."
+            },
+            "created": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991,
+              "description": "When it was made, in milliseconds since 1970."
+            },
+            "people": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "The Tailscale logins of the people in it, in order."
+            }
+          },
+          "required": [
+            "name",
+            "created",
+            "people"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    "pot.make": {
+      "about": "Make a pot: a scratchpad that only the people in it can see.",
+      "who": [],
+      "input": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The pot's name: lowercase words and digits joined by dashes."
+          },
+          "people": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "description": "Tailscale logins, like someone@github."
+          }
+        },
+        "required": [
+          "name",
+          "people"
+        ]
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Its name: lowercase words and digits joined by dashes."
+          },
+          "created": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "When it was made, in milliseconds since 1970."
+          },
+          "people": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The Tailscale logins of the people in it, in order."
+          }
+        },
+        "required": [
+          "name",
+          "created",
+          "people"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "pot.remove": {
+      "about": "Take people out of a pot. What is in it stays there, for the people still in it.",
+      "who": [],
+      "input": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The pot's name: lowercase words and digits joined by dashes."
+          },
+          "people": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "description": "Tailscale logins, like someone@github."
+          }
+        },
+        "required": [
+          "name",
+          "people"
+        ]
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Its name: lowercase words and digits joined by dashes."
+          },
+          "created": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "When it was made, in milliseconds since 1970."
+          },
+          "people": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The Tailscale logins of the people in it, in order."
+          }
+        },
+        "required": [
+          "name",
+          "created",
+          "people"
+        ],
+        "additionalProperties": false
+      }
+    },
     "put": {
       "about": "Put a file that is on this machine on a scratchpad. The core reads it, so give its whole path.",
       "who": [],
@@ -817,12 +1049,9 @@
             "type": "string"
           },
           "space": {
-            "description": "Whose scratchpad: `mine` (your own, when you have one) or `all` (Everyone's).",
+            "description": "Whose scratchpad: `mine` (your own, when you have one), `all` (Everyone's), or the name of a pot you are in.",
             "type": "string",
-            "enum": [
-              "mine",
-              "all"
-            ]
+            "minLength": 1
           },
           "for": {
             "description": "The owner alone: act on this person's scratchpad, by their Tailscale login.",
@@ -899,7 +1128,7 @@
           },
           "owner": {
             "type": "string",
-            "description": "Whose it is: a person's Tailscale login, or \"\" for the scratchpad everybody shares."
+            "description": "Whose it is: a person's Tailscale login, \"\" for the scratchpad everybody shares, or `pot:<name>` for a pot shared by a few people."
           },
           "slug": {
             "description": "Its name in a link, `/<slug>`, or null while it has no link. Anyone with the link can see it.",
@@ -942,12 +1171,9 @@
             "description": "The item's id."
           },
           "space": {
-            "description": "Whose scratchpad: `mine` (your own, when you have one) or `all` (Everyone's).",
+            "description": "Whose scratchpad: `mine` (your own, when you have one), `all` (Everyone's), or the name of a pot you are in.",
             "type": "string",
-            "enum": [
-              "mine",
-              "all"
-            ]
+            "minLength": 1
           },
           "for": {
             "description": "The owner alone: act on this person's scratchpad, by their Tailscale login.",
@@ -1045,7 +1271,7 @@
           },
           "owner": {
             "type": "string",
-            "description": "Whose it is: a person's Tailscale login, or \"\" for the scratchpad everybody shares."
+            "description": "Whose it is: a person's Tailscale login, \"\" for the scratchpad everybody shares, or `pot:<name>` for a pot shared by a few people."
           },
           "slug": {
             "description": "Its name in a link, `/<slug>`, or null while it has no link. Anyone with the link can see it.",
@@ -1162,7 +1388,7 @@
           },
           "owner": {
             "type": "string",
-            "description": "Whose it is: a person's Tailscale login, or \"\" for the scratchpad everybody shares."
+            "description": "Whose it is: a person's Tailscale login, \"\" for the scratchpad everybody shares, or `pot:<name>` for a pot shared by a few people."
           },
           "slug": {
             "description": "Its name in a link, `/<slug>`, or null while it has no link. Anyone with the link can see it.",
@@ -1323,7 +1549,7 @@
           },
           "owner": {
             "type": "string",
-            "description": "Whose it is: a person's Tailscale login, or \"\" for the scratchpad everybody shares."
+            "description": "Whose it is: a person's Tailscale login, \"\" for the scratchpad everybody shares, or `pot:<name>` for a pot shared by a few people."
           },
           "slug": {
             "description": "Its name in a link, `/<slug>`, or null while it has no link. Anyone with the link can see it.",

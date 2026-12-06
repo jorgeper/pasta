@@ -9,7 +9,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { basename, dirname, isAbsolute, join } from "node:path";
 import { type Caller, type Ctx, method, RpcError, type Table } from "spacemonkey";
 import { z } from "zod";
-import { COMMON, Item, SLUG_MAX, Store } from "./store.ts";
+import { COMMON, Item, Pot, potOf, potOwner, SLUG_MAX, Store } from "./store.ts";
 
 /** Text larger than this is kept as a file: it is offered for download instead of being drawn in the page. */
 const TEXT_MAX = 512 * 1024;
@@ -17,7 +17,11 @@ const TEXT_MAX = 512 * 1024;
 /** A link's name: lowercase words and digits joined by single dashes. */
 const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 /** Names the site already uses at its top level. */
-const RESERVED = new Set(["all", "raw", "api", "rpc", "index", "app", "icon", "manifest", "apple-touch-icon", "fonts"]);
+const RESERVED = new Set(["all", "raw", "api", "rpc", "index", "app", "icon", "manifest", "apple-touch-icon", "fonts", "pot"]);
+/** The longest name a pot may have. */
+const POT_MAX = 40;
+/** What `space` already means, and so no pot may be called. */
+const NOT_POTS = new Set(["mine", "all"]);
 
 /** What unnamed things' links are called. */
 export const SHAPES = [
@@ -121,9 +125,43 @@ export class Pasta {
     return { login, name: login ? (person!.name ?? "").trim().slice(0, 100) || login : null };
   }
 
-  /** The owner a caller means: their own scratchpad unless they ask for the common one or have no login. */
-  ownerFor(me: Who, space: string | null | undefined): string {
-    return space === "all" || !me.login ? COMMON : me.login;
+  /**
+   * The owner a caller means by `space`: their own scratchpad (`mine`, or nothing), the common one (`all`), or a
+   * pot by its name. Someone with no login has no scratchpad of their own, and is in no pot. A pot the caller is
+   * not in is, to them, not there at all; `anyPot` is for the owner, who reaches every pot.
+   */
+  ownerFor(db: Database, me: Who, space: string | null | undefined, anyPot = false): string {
+    if (!space || space === "mine") return me.login ?? COMMON;
+    if (space === "all") return COMMON;
+    const store = this.store(db);
+    const known = anyPot ? store.pot(space) !== null : me.login !== null && store.inPot(space, me.login);
+    if (!known) throw new RpcError("not_found", `there is no pot called “${space}”`);
+    return potOwner(space);
+  }
+
+  /** Whether someone may see what an owner has: the common scratchpad, their own, or a pot they are in. */
+  sees(db: Database, me: Who, owner: string): boolean {
+    if (owner === COMMON || (me.login !== null && owner === me.login)) return true;
+    const pot = potOf(owner);
+    return pot !== null && me.login !== null && this.store(db).inPot(pot, me.login);
+  }
+
+  /** Who is told that an owner's things changed: everybody for the common scratchpad, else the people it is theirs. */
+  audience(db: Database, owner: string): string[] | null {
+    if (owner === COMMON) return null;
+    const pot = potOf(owner);
+    return pot === null ? [owner] : (this.store(db).pot(pot)?.people ?? []);
+  }
+
+  /** Tells everyone who can see one of these owners' things to look again. */
+  tell(db: Database, emit: (event: object, to?: { person: string }) => void, ...owners: string[]): void {
+    const people = new Set<string>();
+    for (const owner of new Set(owners)) {
+      const some = this.audience(db, owner);
+      if (some === null) return emit({ type: "change" });
+      for (const login of some) people.add(login);
+    }
+    for (const person of people) emit({ type: "change" }, { person });
   }
 
   /** Takes whatever was sent and keeps it: text as text, anything else as a file. */
@@ -162,32 +200,45 @@ export class Pasta {
   }
 }
 
-const space = z.enum(["mine", "all"]).optional().describe("Whose scratchpad: `mine` (your own, when you have one) or `all` (Everyone's).");
+const space = z
+  .string()
+  .min(1)
+  .optional()
+  .describe("Whose scratchpad: `mine` (your own, when you have one), `all` (Everyone's), or the name of a pot you are in.");
 const forLogin = z.string().min(1).optional().describe("The owner alone: act on this person's scratchpad, by their Tailscale login.");
 const id = z.string().min(1).describe("The item's id.");
+const potName = z.string().min(1).describe("The pot's name: lowercase words and digits joined by dashes.");
+const people = z.array(z.string().min(1)).describe("Tailscale logins, like someone@github.");
 
 /** The table. `pasta` holds what its methods share with the routes. */
 export function methods(pasta: Pasta): Table {
-  /** Whose scratchpad a call is about. Only the owner may name someone else's. */
+  /** Whose scratchpad a call is about. Only the owner may name someone else's, or reach a pot they are not in. */
   const ownerOf = (ctx: Ctx, input: { space?: string; for?: string }): string => {
+    const owner = ctx.caller.kind === "owner";
     if (input.for !== undefined) {
-      if (ctx.caller.kind !== "owner") throw new RpcError("forbidden", "only the owner may act for someone else");
-      return input.space === "all" ? COMMON : input.for.trim().toLowerCase();
+      if (!owner) throw new RpcError("forbidden", "only the owner may act for someone else");
+      const login = input.for.trim().toLowerCase();
+      return input.space === undefined || input.space === "mine" ? login : pasta.ownerFor(ctx.db, { login, name: login }, input.space, true);
     }
-    return pasta.ownerFor(pasta.who(ctx.caller, ctx.db), input.space);
+    return pasta.ownerFor(ctx.db, pasta.who(ctx.caller, ctx.db), input.space, owner);
   };
 
-  /** The item, when the caller may touch it. Another person's thing is, to this one, not there at all. */
+  /** The item, when the caller may touch it. Another person's thing, or a pot's they are not in, is not there at all. */
   const found = (ctx: Ctx, itemId: string): Item => {
     const me = pasta.who(ctx.caller, ctx.db);
     const item = pasta.store(ctx.db).get(itemId);
-    if (!item || !(ctx.caller.kind === "owner" || item.owner === COMMON || item.owner === me.login)) throw new RpcError("not_found", "no such pasta");
+    if (!item || !(ctx.caller.kind === "owner" || pasta.sees(ctx.db, me, item.owner))) throw new RpcError("not_found", "no such pasta");
     return item;
   };
 
   /** Everyone who can see one of these scratchpads is told to look again. */
-  const changed = (ctx: Ctx, ...owners: string[]): void => {
-    for (const owner of new Set(owners)) ctx.emit({ type: "change" }, owner === COMMON ? undefined : { person: owner });
+  const changed = (ctx: Ctx, ...owners: string[]): void => pasta.tell(ctx.db, (e, to) => ctx.emit(e, to), ...owners);
+
+  /** A pot the owner names, which must be there. */
+  const potNamed = (ctx: Ctx, name: string): Pot => {
+    const pot = pasta.store(ctx.db).pot(name.trim().toLowerCase());
+    if (!pot) throw new RpcError("not_found", `there is no pot called “${name}”`);
+    return pot;
   };
 
   return {
@@ -361,10 +412,10 @@ export function methods(pasta: Pasta): Table {
     }),
 
     move: method({
-      about: "Move an item between a person's own scratchpad and Everyone's.",
+      about: "Move an item between a person's own scratchpad, Everyone's, and the pots they are in.",
       who: ["member", "guest"],
       changes: true,
-      input: z.object({ id, to: z.enum(["mine", "all"]).describe("`mine` or `all`."), for: forLogin }),
+      input: z.object({ id, to: z.string().min(1).describe("`mine`, `all`, or the name of a pot."), for: forLogin }),
       output: Item,
       run(ctx, input) {
         const item = found(ctx, input.id);
@@ -420,7 +471,103 @@ export function methods(pasta: Pasta): Table {
       },
       show: line,
     }),
+
+    "pot.list": method({
+      about: "The pots: scratchpads shared by a few people. A person sees the ones they are in; the owner sees them all.",
+      who: ["member"],
+      output: z.array(Pot),
+      run(ctx) {
+        const store = pasta.store(ctx.db);
+        if (ctx.caller.kind === "owner") return store.pots();
+        const me = pasta.who(ctx.caller, ctx.db);
+        return me.login ? store.pots(me.login) : [];
+      },
+      show: (pots: Pot[]) => (pots.length === 0 ? "No pots yet." : pots.map(potLine).join("\n")),
+    }),
+
+    "pot.make": method({
+      about: "Make a pot: a scratchpad that only the people in it can see.",
+      changes: true,
+      input: z.object({ name: potName, people }),
+      output: Pot,
+      run(ctx, input) {
+        const name = kebab(input.name);
+        if (!name || name.length > POT_MAX || NOT_POTS.has(name)) {
+          throw new RpcError("invalid", `a pot's name is words and digits joined by dashes, at most ${POT_MAX} long, and not “mine” or “all”`);
+        }
+        const store = pasta.store(ctx.db);
+        if (!store.makePot(name, logins(input.people))) throw new RpcError("taken", `there is a pot called “${name}” already`);
+        changed(ctx, potOwner(name));
+        return store.pot(name)!;
+      },
+      show: potLine,
+    }),
+
+    "pot.add": method({
+      about: "Put people in a pot.",
+      changes: true,
+      input: z.object({ name: potName, people }),
+      output: Pot,
+      run(ctx, input) {
+        const pot = potNamed(ctx, input.name);
+        const store = pasta.store(ctx.db);
+        store.addPeople(pot.name, logins(input.people));
+        changed(ctx, potOwner(pot.name));
+        return store.pot(pot.name)!;
+      },
+      show: potLine,
+    }),
+
+    "pot.remove": method({
+      about: "Take people out of a pot. What is in it stays there, for the people still in it.",
+      changes: true,
+      input: z.object({ name: potName, people }),
+      output: Pot,
+      run(ctx, input) {
+        const pot = potNamed(ctx, input.name);
+        const store = pasta.store(ctx.db);
+        const gone = logins(input.people);
+        store.removePeople(pot.name, gone);
+        // The people taken out are told too, so that a page showing the pot finds it gone.
+        for (const person of gone) ctx.emit({ type: "change" }, { person });
+        changed(ctx, potOwner(pot.name));
+        return store.pot(pot.name)!;
+      },
+      show: potLine,
+    }),
+
+    "pot.delete": method({
+      about: "Delete a pot. One with things in it (in its pantry too) is kept unless `toss` says to toss them with it.",
+      changes: true,
+      input: z.object({ name: potName, toss: z.boolean().optional().describe("Toss what is in it, for good.") }),
+      output: z.object({ deleted: z.string().describe("The pot's name."), tossed: z.number().int().describe("How many things were tossed with it.") }),
+      run(ctx, input) {
+        const pot = potNamed(ctx, input.name);
+        const store = pasta.store(ctx.db);
+        const n = store.count(potOwner(pot.name));
+        if (n > 0 && !input.toss) {
+          throw new RpcError("invalid", `“${pot.name}” has ${n} ${n === 1 ? "thing" : "things"} in it: move ${n === 1 ? "it" : "them"} out first, or say --toss`);
+        }
+        // Told before it goes, while it is still known who was in it.
+        changed(ctx, potOwner(pot.name));
+        store.deletePot(pot.name);
+        return { deleted: pot.name, tossed: n };
+      },
+      show: (r: { deleted: string; tossed: number }) => `Deleted ${r.deleted}${r.tossed ? `, and tossed ${r.tossed}` : ""}.`,
+    }),
   };
+}
+
+/** Logins as they are kept: trimmed, lowercase, each once. */
+function logins(given: string[]): string[] {
+  const out = [...new Set(given.map((l) => l.trim().toLowerCase()).filter(Boolean))];
+  if (out.some((l) => /\s/.test(l))) throw new RpcError("invalid", "a login has no spaces in it");
+  return out;
+}
+
+/** A pot as one line in a terminal: its name, then who is in it. */
+function potLine(pot: Pot): string {
+  return `${pot.name}  ${pot.people.length ? pot.people.join(", ") : "(nobody yet)"}`;
 }
 
 /** An item as one line in a terminal: its id, then its first words or its file. */

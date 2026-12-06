@@ -88,6 +88,14 @@ body {
   display: none;
 }
 
+/* A pot's name can be long: it is cut short in the bar rather than pushing the views off it. */
+.who.switch .t-brand-name {
+  max-width: 14ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 @media (max-width: 430px) {
   .who:not(.switch) .t-brand-name {
     display: none;
