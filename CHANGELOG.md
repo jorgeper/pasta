@@ -4,6 +4,8 @@ What changed for the people who use pasta, newest first.
 
 ## Unreleased
 
+## 0.6.0 - 2026-12-06
+
 ### Added
 
 - The page speaks Spanish too, where pots are cacerolas. It follows the browser's language until you pick
