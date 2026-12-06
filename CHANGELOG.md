@@ -4,6 +4,8 @@ What changed for the people who use pasta, newest first.
 
 ## Unreleased
 
+## 0.5.0 - 2026-12-06
+
 ### Added
 
 - Pots for a few people, such as you and a friend, that nobody else can see. The owner makes one with `pasta pot
