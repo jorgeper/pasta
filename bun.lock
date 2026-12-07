@@ -8,8 +8,9 @@
         "dompurify": "^3.5.0",
         "highlight.js": "^11.12.0",
         "marked": "^18.3.0",
-        "spacemonkey": "github:jorgeper/spacemonkey#v0.4.0",
-        "tofu": "github:jorgeper/tofu#v0.7.0",
+        "saywhat": "github:jorgeper/saywhat#v0.2.0",
+        "spacemonkey": "github:jorgeper/spacemonkey#v0.5.0",
+        "tofu": "github:jorgeper/tofu#v0.11.0",
         "zod": "^4",
       },
       "devDependencies": {
@@ -73,14 +74,20 @@
 
     "marked": ["marked@18.3.0", "", { "bin": { "marked": "bin/marked.js" } }, "sha512-ed8zmPXlBb3UfGXN5iHMQyMhFpdqLgoV5umUXx/Q1R+FW3q8VpqpyoKUwlENL9appo2UMvNLURDVaT3AMOryGA=="],
 
-    "spacemonkey": ["spacemonkey@github:jorgeper/spacemonkey#3ee2657", { "dependencies": { "zod": "^4" }, "bin": { "spacemonkey": "bin/spacemonkey" } }, "jorgeper-spacemonkey-3ee2657", "sha512-8MMl5/3+Ur9FkfQQ71PBVSxHiJeQRByoKL4fXIbBtICTy+3jI2qfR1OuwUfNh8S0zdZKnLUsRg0B1TBtkmWERg=="],
+    "saywhat": ["saywhat@github:jorgeper/saywhat#c057b26", { "dependencies": { "spacemonkey": "github:jorgeper/spacemonkey#v0.4.0", "tofu": "github:jorgeper/tofu#v0.8.0", "zod": "^4" }, "bin": { "saywhat": "src/main.ts" } }, "jorgeper-saywhat-c057b26", "sha512-mldAkBFjokpTzD1+5Wzbd7kUaJ++wUR7YId2JnXfqGJz51/qTiV80Uo2XarkT5x1ZCBA5upF7QdevZW199N++A=="],
 
-    "tofu": ["tofu@github:jorgeper/tofu#3b67661", {}, "jorgeper-tofu-3b67661", "sha512-riYOM3/i9YJCEQGGCwvRirKIG+ps0Uyl/Dv7zQmVhrX/iv30SV2UhZBDE4Xtpna6Gr83yKjFEyKrNPBBjsZLZw=="],
+    "spacemonkey": ["spacemonkey@github:jorgeper/spacemonkey#a4cdfa2", { "dependencies": { "zod": "^4" }, "bin": { "spacemonkey": "bin/spacemonkey" } }, "jorgeper-spacemonkey-a4cdfa2", "sha512-g+uLaiiIQfB/hFcL4vdzjVJhvDkaVFefrmMGSWtTSyaqsuRzzQwD+2YfkVk61IMJ0rHQJtqW+yS+y7v3njAXVA=="],
+
+    "tofu": ["tofu@github:jorgeper/tofu#5f62760", {}, "jorgeper-tofu-5f62760", "sha512-EZKxvuNkyeLL4/pI77MVyJBE99WiJEnozHK1uf0yvmKQC+IajD9XTPGOWfKHLRxx2EdURXLlUnbQGeGmgDDjXg=="],
 
     "typescript": ["typescript@7.0.2", "", { "optionalDependencies": { "@typescript/typescript-aix-ppc64": "7.0.2", "@typescript/typescript-darwin-arm64": "7.0.2", "@typescript/typescript-darwin-x64": "7.0.2", "@typescript/typescript-freebsd-arm64": "7.0.2", "@typescript/typescript-freebsd-x64": "7.0.2", "@typescript/typescript-linux-arm": "7.0.2", "@typescript/typescript-linux-arm64": "7.0.2", "@typescript/typescript-linux-loong64": "7.0.2", "@typescript/typescript-linux-mips64el": "7.0.2", "@typescript/typescript-linux-ppc64": "7.0.2", "@typescript/typescript-linux-riscv64": "7.0.2", "@typescript/typescript-linux-s390x": "7.0.2", "@typescript/typescript-linux-x64": "7.0.2", "@typescript/typescript-netbsd-arm64": "7.0.2", "@typescript/typescript-netbsd-x64": "7.0.2", "@typescript/typescript-openbsd-arm64": "7.0.2", "@typescript/typescript-openbsd-x64": "7.0.2", "@typescript/typescript-sunos-x64": "7.0.2", "@typescript/typescript-win32-arm64": "7.0.2", "@typescript/typescript-win32-x64": "7.0.2" }, "bin": { "tsc": "bin/tsc" } }, "sha512-8FYau96o3NKOhbjKi/qNvG/W5jhzxkbdm5sj9AbZ/5T5sWqn3hJgLfGx27sRKZWTvyzCP8dLRBTf5tBTSRVUNA=="],
 
     "undici-types": ["undici-types@8.9.0", "", {}, "sha512-KTDyRTYX8sWmKXAikPHHSyc63CRPETMctyjKFupcC6OBLXT3xsN0e9aF7m+mIXutFWpUXuedtowG7iLOzp0kQg=="],
 
     "zod": ["zod@4.6.7", "", {}, "sha512-g8W2D2kU6a8untc053fX1uVBKzM7yqAxW/3zwk83+6RyF2+SKOuV+c0wBDhUwzV1PaGapmZH+rmcUzPf+3CGwg=="],
+
+    "saywhat/spacemonkey": ["spacemonkey@github:jorgeper/spacemonkey#3ee2657", { "dependencies": { "zod": "^4" }, "bin": { "spacemonkey": "bin/spacemonkey" } }, "jorgeper-spacemonkey-3ee2657", "sha512-8MMl5/3+Ur9FkfQQ71PBVSxHiJeQRByoKL4fXIbBtICTy+3jI2qfR1OuwUfNh8S0zdZKnLUsRg0B1TBtkmWERg=="],
+
+    "saywhat/tofu": ["tofu@github:jorgeper/tofu#9bd554e", {}, "jorgeper-tofu-9bd554e", "sha512-BqTkVL0pE7ZHRVvJOFUUODDvp7RC3bhy5JvqFsafL8tOQJ4Z4FRGpEj4HMWw7kzNerePrg1eDp0u3bXtEx1UQg=="],
   }
 }
