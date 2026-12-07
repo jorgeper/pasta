@@ -4,6 +4,8 @@ What changed for the people who use pasta, newest first.
 
 ## Unreleased
 
+## 0.7.0-rc.1 - 2026-12-07
+
 ### Added
 
 - Dictation: a microphone beside the paste box types what you say into it as you speak, in English or Spanish,
