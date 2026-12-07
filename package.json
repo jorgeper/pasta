@@ -22,7 +22,7 @@
     "marked": "^18.3.0",
     "saywhat": "github:jorgeper/saywhat#v0.2.0",
     "spacemonkey": "github:jorgeper/spacemonkey#v0.5.0",
-    "tofu": "github:jorgeper/tofu#v0.11.0",
+    "tofu": "github:jorgeper/tofu#v0.12.0",
     "zod": "^4"
   }
 }

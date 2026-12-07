@@ -145,7 +145,7 @@ test("another site's page cannot open it, and a Funnel request is refused", asyn
 test("the microphone follows the setting: with saywhat set up it is beside the box, and the token is nowhere the browser sees", async () => {
   const at = (path: string, init: RequestInit = {}) => fetch(`http://127.0.0.1:${app.pagePort}${path}`, init);
   const html = await (await at("/")).text();
-  expect(html).toContain('<tofu-dictate for="box"');
+  expect(html).toMatch(/<tofu-dictate for="box"[^>]*\beffect="blob"/);
   expect(JSON.parse(/<script type="application\/json" id="boot">(.*?)<\/script>/s.exec(html)![1]!).dictate).toBe(true);
   const worklet = await at("/dictate-worklet.js");
   expect(worklet.headers.get("content-type")).toStartWith("text/javascript");

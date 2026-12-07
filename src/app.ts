@@ -25,8 +25,11 @@ const INLINE = /^(image\/(png|jpeg|gif|webp|avif|svg\+xml|heic|heif|bmp)|applica
 
 const SWAP = `<tofu-icon class="t-caret" name="swap" size="14">${iconSvg("swap")}</tofu-icon>`;
 
-/** The microphone beside the paste box, on a page of a pot when saywhat is set up. What is said goes into the box. */
-const MIC = '<tofu-dictate for="box" size="small" class="mic"></tofu-dictate>';
+/**
+ * The microphone beside the paste box, on a page of a pot when saywhat is set up. What is said goes into the box.
+ * While it records, a soft blob wobbles behind it as speech is heard.
+ */
+const MIC = '<tofu-dictate for="box" size="small" effect="blob" class="mic"></tofu-dictate>';
 
 /** What a failed call is answered with, by the kind of failure. */
 const STATUS: Record<string, number> = { invalid: 400, not_found: 404, taken: 409, forbidden: 403 };
