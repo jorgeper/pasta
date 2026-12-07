@@ -4,6 +4,8 @@ What changed for the people who use pasta, newest first.
 
 ## Unreleased
 
+## 0.7.0-rc.2 - 2026-12-07
+
 ### Changed
 
 - While you dictate, a soft red blob wobbles behind the microphone as it hears you, in place of the small dot.
