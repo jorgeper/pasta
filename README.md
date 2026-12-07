@@ -39,6 +39,9 @@ It exists to replace emailing things to yourself.
 - **English or Spanish.** The page speaks the browser's language when it is one of these, and English
   otherwise; Settings picks one for that browser. In Spanish, pots are cacerolas. The command line, the tools
   for agents and this README are in English only.
+- **Dictation.** With [saywhat](https://github.com/jorgeper/saywhat) set up (see "Dictation" below), a
+  microphone beside the paste box types what you say into it, at the cursor, as you speak, in English or
+  Spanish. Nothing is sent until you send it.
 - **Fast on a slow link.** What you send appears at once and can be copied before the server has answered.
 
 ## Using it
@@ -49,6 +52,7 @@ It exists to replace emailing things to yourself.
 | Copy the newest item | `⌘C` with nothing selected | **Copy** on the item |
 | Type something | type in the box, `Return` (`Shift`+`Return` for a new line) | type in the box, the blue button |
 | Add a photo or file | `+` | `+` |
+| Dictate | the microphone in the box, to start and to stop; then `Return` | the same; then the blue button |
 
 From a terminal:
 
@@ -146,6 +150,8 @@ Settings come from the environment:
 | `PASTA_URL` | none | the full HTTPS address; with it, any other name or plain HTTP is redirected there |
 | `PASTA_LINK` | the page's address | what shared links start with, e.g. `go/pasta` |
 | `PASTA_HOME` | `~/.pasta` | the owner's token (`.env`), the lock and the log |
+| `PASTA_SAYWHAT_URL` | none | saywhat's stream, for dictation: `ws://127.0.0.1:8093/v1/realtime`, or `wss://<machine>.<tailnet>.ts.net:8443/v1/realtime`. Without it, no microphone |
+| `PASTA_SAYWHAT_TOKEN` | none | the access token pasta opens that stream with; it never reaches the page |
 
 Both ports listen on 127.0.0.1 only; Tailscale publishes the page's.
 
@@ -186,6 +192,40 @@ tailscale serve --bg --https=8443 7278     # https://<machine>.<tailnet>.ts.net:
 reaches a shared item. Set `PASTA_LINK=go/pasta` (for `install.sh`, in its environment) so that Share copies
 links in that form.
 
+### Dictation
+
+The microphone comes from [saywhat](https://github.com/jorgeper/saywhat), a speech-to-text service that runs a
+model on a GPU machine of your own, so what you say stays on your tailnet. The page never talks to saywhat: it
+streams the microphone to pasta (`/api/dictate`), and pasta passes it on with its own access token, so the token
+never leaves the server.
+
+1. **On the machine saywhat runs on**, once it is set up (its README says how), make pasta a token, and publish
+   saywhat's stream on the tailnet if pasta runs on another machine:
+
+   ```sh
+   saywhat token create pasta        # printed once
+   tailscale serve --bg --https=8443 --set-path=/v1/realtime http://127.0.0.1:8093
+   ```
+
+   `https://<machine>.<tailnet>.ts.net:8443/v1/realtime/health` then says whether the model is ready.
+
+2. **For pasta**, put both settings in `~/.pasta/saywhat.env` of the user pasta runs as, readable by that user
+   alone. The service `install.sh` makes reads that file, and no install or deploy touches it:
+
+   ```sh
+   PASTA_SAYWHAT_URL=wss://<machine>.<tailnet>.ts.net:8443/v1/realtime
+   PASTA_SAYWHAT_TOKEN=<the token>
+   ```
+
+   ```sh
+   chmod 600 ~/.pasta/saywhat.env && systemctl --user restart pasta
+   ```
+
+The microphone shows on the Mine, Everyone and pot pages, never on a shared item's page, and only over HTTPS
+(or on localhost): browsers give a page the microphone nowhere else. If saywhat is down, or the browser is not
+allowed the microphone, a message says so and what was already said stays in the box. `saywhat token revoke
+pasta` takes dictation away.
+
 ## What to know
 
 - **Anyone on the tailnet can read and change the Everyone pot**, including devices shared into it. Narrow
@@ -208,6 +248,8 @@ links in that form.
 - **The command line and access tokens are the server's.** Whoever can run commands as the user pasta runs as
   is its owner and can read every pot. An access token reads and adds to the Everyone pot, from the
   same machine only.
+- **Dictation goes through pasta to saywhat, and is not kept by pasta.** What you say is streamed to the
+  machine saywhat runs on; only the words you then send become a paste. Anyone who can paste can dictate.
 - **Back up `PASTA_DATA`** if the archive matters to you.
 - **Tailscale device keys expire** unless you turn expiry off for the `pasta` node in the admin console.
 
@@ -215,8 +257,9 @@ links in that form.
 
 Bun and TypeScript. [spacemonkey](https://github.com/jorgeper/spacemonkey) gives it its shape: what pasta can
 do is one table of methods, and from that table come the service, the command line and the tools for agents
-(with [zod](https://zod.dev) to describe what each method takes and gives). Four more dependencies are for the page:
-[tofu](https://github.com/jorgeper/tofu) for its look, and three for drawing previews
+(with [zod](https://zod.dev) to describe what each method takes and gives). Five more dependencies are for the page:
+[tofu](https://github.com/jorgeper/tofu) for its look and its microphone button, `saywhat/web` from
+[saywhat](https://github.com/jorgeper/saywhat) to stream the microphone, and three for drawing previews
 ([marked](https://github.com/markedjs/marked), [DOMPurify](https://github.com/cure53/DOMPurify),
 [highlight.js](https://highlightjs.org)).
 
@@ -235,6 +278,7 @@ are drawn.
 | `src/app.ts` | the HTTP side: the page, the API, the routes for `curl`, all calling the methods; uploads and downloads |
 | `src/store.ts` | SQLite for items and text, one file on disk per upload |
 | `src/detect.ts` | guesses whether text is a link, Markdown, code or plain words |
+| `src/dictate.ts` | dictation: the socket that passes the page's microphone to saywhat, and its settings |
 | `src/web/` | the page: `index.html`, `app.css` (pasta's own styles, on top of tofu's), `app.ts`, and `render.ts` for Markdown and code |
 | `api.json` | the methods as callers may count on them, kept by `tests/contract.test.ts` |
 | `scripts/` | `install.sh` for a server; `deploy.sh` and its receiver for the setup described below |
@@ -257,8 +301,9 @@ the page work, and the Markdown and code-colouring libraries, fetched afterwards
 | `POST /api/archive-all` | archive the whole pot (`?space=` as above) |
 | `GET /api/me` | who Tailscale says you are |
 | `GET /api/events` | a stream that says when anything changed |
+| `GET /api/dictate` | a WebSocket to saywhat's stream, when dictation is set up: audio in, saywhat's events out, unchanged |
 
-Each of these but the upload, the download and the stream is one of the methods, called as whoever is asking.
+Each of these but the upload, the download and the two streams is one of the methods, called as whoever is asking.
 The same port also takes spacemonkey's own `POST /rpc` (`{"method": "list", "params": {}}`), which calls
 them directly. `api.json` says what each method takes and gives, and who may call it: it is what to write a
 client from, and a test fails if a change would stop one working (see "An API that only grows" in

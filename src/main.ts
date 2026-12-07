@@ -11,11 +11,14 @@
 //   PASTA_URL        the full HTTPS address it is served at; with it, `http://pasta/` is sent on to that address
 //   PASTA_LINK       what shared links start with, such as `go/pasta` (default: the page's own address)
 //   PASTA_HOME       where the owner's token, the lock and the log are (default ~/.pasta)
+//   PASTA_SAYWHAT_URL    saywhat's stream, for dictation, like ws://127.0.0.1:8093/v1/realtime (default: no dictation)
+//   PASTA_SAYWHAT_TOKEN  the access token pasta opens it with (`saywhat token create pasta`); never sent to the page
 // Both ports listen on 127.0.0.1 only; publish the page's with `tailscale serve`.
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { app } from "spacemonkey";
 import { pastaDef } from "./app.ts";
+import { saywhatFrom } from "./dictate.ts";
 
 await app(
   pastaDef({
@@ -23,5 +26,6 @@ await app(
     maxMb: Number(process.env.PASTA_MAX_MB || 100),
     url: process.env.PASTA_URL || undefined,
     link: process.env.PASTA_LINK || undefined,
+    saywhat: saywhatFrom(process.env),
   }),
 );

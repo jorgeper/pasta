@@ -281,6 +281,13 @@ body {
   margin-left: var(--t-2);
 }
 
+/* The microphone, when saywhat is set up: what is said is typed into the box. It sits by the send button and
+   stands on the box's last line, as that does. */
+.mic {
+  align-self: flex-end;
+  margin: 0 0 2px var(--t-2);
+}
+
 .send .i-send,
 .has-text .send .i-paste {
   display: none;

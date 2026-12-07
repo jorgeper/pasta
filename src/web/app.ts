@@ -1,7 +1,8 @@
 // The page. Two views of the same list of things, newest first: the scratchpad and the
 // archive. Pasting anywhere adds a thing; every thing has Copy as its first button.
 // The look, the toast, the dialogs and the icons are tofu's; importing it also sets the theme and draws <tofu-icon>.
-import { applyMotion, ask, askText, copy, getMotion, getTheme, icon, setTheme, type Theme, toast } from "tofu";
+import { applyMotion, ask, askText, copy, getMotion, getTheme, icon, setTheme, type Theme, type TofuDictate, toast } from "tofu";
+import { saywhatSource } from "saywhat/web";
 
 // Pasta moves at tofu's full setting unless the person has chosen less in this browser. The page says so itself
 // (`data-motion` in index.html); tofu's script, having no choice to apply, takes that away, and this puts it back.
@@ -322,9 +323,16 @@ function boxChanged(): void {
   send.setAttribute("aria-label", send.title);
 }
 
+/** The microphone beside the box, when saywhat is set up (see `dictation`). */
+const mic = document.querySelector<TofuDictate>("tofu-dictate");
+
+/** Whether words are still coming into the box from the microphone. */
+const dictating = (): boolean => mic !== null && mic.state !== "idle";
+
 function sendBox(): void {
   const text = box.value;
-  if (!text.trim()) return;
+  // What is said is only ever sent by the person, once they have stopped the microphone.
+  if (!text.trim() || dictating()) return;
   box.value = "";
   boxChanged();
   void addText(text);
@@ -340,9 +348,23 @@ box.addEventListener("keydown", (e) => {
   }
 });
 send.addEventListener("click", () => {
+  if (dictating()) return;
   if (box.value.trim()) sendBox();
   else void pasteFromClipboard();
 });
+
+/**
+ * Dictation, when the server says saywhat is set up: the microphone streams to pasta's own `/api/dictate`, which
+ * passes it on to saywhat, and the words come back into the box. Without a source the microphone stays hidden,
+ * as it does on a page that is not HTTPS.
+ */
+function dictation(on: boolean): void {
+  if (!mic || !on) return;
+  mic.source = saywhatSource({
+    connect: () => ({ url: `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/api/dictate` }),
+    worklet: "/dictate-worklet.js",
+  });
+}
 $("add").addEventListener("click", () => picker.click());
 picker.addEventListener("change", () => {
   const files = [...(picker.files ?? [])];
@@ -1052,11 +1074,12 @@ if (vv) {
  * so that it can be read and copied at once; the rest follow a moment later.
  */
 function start(): void {
-  type Boot = { items: Item[]; partial: boolean; space?: string; pots?: { name: string; title: string }[]; me?: unknown; link?: string | null };
+  type Boot = { items: Item[]; partial: boolean; space?: string; pots?: { name: string; title: string }[]; me?: unknown; link?: string | null; dictate?: boolean };
   let boot = null as Boot | null;
   try {
     boot = JSON.parse($("boot").textContent ?? "") as Boot;
   } catch {}
+  dictation(boot?.dictate === true);
   if (boot?.space) space = boot.space;
   if (Array.isArray(boot?.pots)) pots = boot.pots;
   if (boot?.link) linkBase = boot.link;

@@ -9,6 +9,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { basename, dirname, isAbsolute, join } from "node:path";
 import { type Caller, type Ctx, method, RpcError, type Table } from "spacemonkey";
 import { z } from "zod";
+import type { Saywhat } from "./dictate.ts";
 import { COMMON, Item, Pot, potOf, potOwner, SLUG_MAX, Store } from "./store.ts";
 
 /** Text larger than this is kept as a file: it is offered for download instead of being drawn in the page. */
@@ -91,6 +92,8 @@ export interface Settings {
   link?: string;
   /** The largest single upload, in MB. */
   maxMb?: number;
+  /** Where saywhat is, for dictation; without it the page has no microphone. */
+  saywhat?: Saywhat | null;
 }
 
 /** What the methods and the routes share: the settings, the store, and the rules about whose a thing is. */

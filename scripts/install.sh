@@ -56,6 +56,9 @@ ExecStart=$bun $here/src/main.ts serve
 Environment=PASTA_PORT=$port
 Environment=PASTA_URL=$url
 Environment=PASTA_LINK=$link
+# Dictation, when it is set up: PASTA_SAYWHAT_URL and PASTA_SAYWHAT_TOKEN, in a file only this user can read,
+# which no install or deploy touches. See "Dictation" in the README.
+EnvironmentFile=-$HOME/.pasta/saywhat.env
 Restart=always
 RestartSec=3
 

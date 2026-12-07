@@ -4,6 +4,12 @@ What changed for the people who use pasta, newest first.
 
 ## Unreleased
 
+### Added
+
+- Dictation: a microphone beside the paste box types what you say into it as you speak, in English or Spanish,
+  and nothing is sent until you send it. It needs saywhat, a speech-to-text service on your own GPU machine;
+  the README says how to set it up.
+
 ## 0.6.0 - 2026-12-06
 
 ### Added

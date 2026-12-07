@@ -6,7 +6,9 @@
 import { basename, join } from "node:path";
 import { type AppDef, type Caller, type Core, open, RpcError, type RouteCtx, tailscaleIdentity } from "spacemonkey";
 import { bundleCss, iconSvg, themeEarly } from "tofu/server";
+import { WORKLET_FILE } from "saywhat/web";
 import pkg from "../package.json" with { type: "json" };
+import { relay } from "./dictate.ts";
 import { cleanName, fileName, methods, Pasta, type Settings, versions, type Who } from "./methods.ts";
 import { COMMON, type Item, potOf, pots, type Store, tables } from "./store.ts";
 import { type Lang, langFor, t } from "./i18n.ts";
@@ -22,6 +24,9 @@ const BOOT_MAX = 256 * 1024;
 const INLINE = /^(image\/(png|jpeg|gif|webp|avif|svg\+xml|heic|heif|bmp)|application\/pdf|text\/plain|video\/(mp4|webm|quicktime)|audio\/(mpeg|mp4|ogg|wav|webm))$/;
 
 const SWAP = `<tofu-icon class="t-caret" name="swap" size="14">${iconSvg("swap")}</tofu-icon>`;
+
+/** The microphone beside the paste box, on a page of a pot when saywhat is set up. What is said goes into the box. */
+const MIC = '<tofu-dictate for="box" size="small" class="mic"></tofu-dictate>';
 
 /** What a failed call is answered with, by the kind of failure. */
 const STATUS: Record<string, number> = { invalid: 400, not_found: 404, taken: 409, forbidden: 403 };
@@ -55,6 +60,7 @@ interface Site {
 export function pastaDef(settings: Settings): AppDef {
   const pasta = new Pasta(settings);
   const { link, home } = pasta;
+  const saywhat = settings.saywhat ?? null;
   let site: Site | null = null;
 
   /**
@@ -83,7 +89,7 @@ export function pastaDef(settings: Settings): AppDef {
     const common = owner === COMMON;
     const space = pot ?? (common ? "all" : "mine");
     const pots = me.login ? store.pots(me.login).map((p) => ({ name: p.name, title: p.title })) : [];
-    const boot = bootJson({ items, partial: items.length < all.length, space, pots, me: me.login ? me : null, link, lang });
+    const boot = bootJson({ items, partial: items.length < all.length, space, pots, me: me.login ? me : null, link, lang, dictate: saywhat !== null });
     const first = all[0];
     const preload = first && first.stored === "file" && first.mime.startsWith("image/") ? `<link rel="preload" as="image" href="/api/items/${first.id}/raw">\n` : "";
     // The name in the top bar. For a person with a login it is also the switch between their pots: Mine, Everyone
@@ -108,6 +114,7 @@ export function pastaDef(settings: Settings): AppDef {
       .replace("__BOOT__", () => boot)
       .replace("__PRELOAD__", preload)
       .replace("__WHO__", () => top)
+      .replace("__MIC__", saywhat ? MIC : "")
       .replace("__TITLE__", () => (me.login && space !== "mine" ? `Pasta · ${here}` : "Pasta"));
     return { ...make(html, "text/html; charset=utf-8"), policy };
   }
@@ -123,6 +130,7 @@ export function pastaDef(settings: Settings): AppDef {
       .replace("__BOOT__", () => boot)
       .replace("__PRELOAD__", preload)
       .replace("__WHO__", `<a class="t-brand who" href="/">${liveMark(true, lang)}<span class="t-brand-name">Pasta</span></a>`)
+      .replace("__MIC__", "")
       .replace("__TITLE__", () => escapeHtml(`${item.name ?? item.slug} · Pasta`));
     return { ...make(html, "text/html; charset=utf-8"), policy };
   }
@@ -183,6 +191,13 @@ export function pastaDef(settings: Settings): AppDef {
     const call = <T>(name: string, params: object): Promise<T> => core.call(ctx.caller as Caller, name, params) as Promise<T>;
     if (path === "/api/events" && method === "GET") return ctx.events();
     if (path === "/api/me" && method === "GET") return json(me);
+    if (path === "/api/dictate" && method === "GET") {
+      if (!saywhat) return fail(404, "dictation is not set up");
+      // Whoever may paste on the page may dictate: a person, named by Tailscale or not.
+      const c = ctx.caller;
+      if (c?.kind !== "person" || (c.person.role !== "member" && c.person.role !== "guest")) return fail(403, "not yours to use");
+      return ctx.socket(req, relay(saywhat));
+    }
     const space = url.searchParams.get("space") || "mine";
 
     if (path === "/api/items") {
@@ -410,6 +425,8 @@ async function buildSite(): Promise<Site> {
   // An iPhone's home screen cannot draw an SVG: it wants a square PNG, and rounds the corners itself.
   assets.set("/apple-touch-icon.png", make(await Bun.file(join(WEB, "apple-touch-icon.png")).bytes(), "image/png"));
   assets.set("/manifest.webmanifest", make(await Bun.file(join(WEB, "manifest.webmanifest")).text(), "application/manifest+json"));
+  // What turns the microphone into saywhat's audio. It runs as an AudioWorklet, which loads from a file of its own.
+  assets.set("/dictate-worklet.js", make(await Bun.file(WORKLET_FILE).text(), "text/javascript; charset=utf-8"));
   return { assets, templates, policy };
 }
 
