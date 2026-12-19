@@ -1,13 +1,13 @@
 # Give a connected app access to a pot
 
-**Pending release tag.** This trial pins the unreleased Space Monkey commit
-6f7d678dbb0fd6a0d8e957479695b3001b466bd2 over Git. It must be available to the installation
-before installing Pasta. Do not deploy this branch. After approval
-pin the first released tag containing that code in package.json, regenerate bun.lock and
-repeat the checks. For local testing run `bun scripts/local-kit.ts <kit-worktree>` from the
-committed application. It prints the new scratch copy and both revisions and verifies the
-loaded library. In that copy run `bun run typecheck`, `bun test` and `bun run dev` with fresh
-PASTA_HOME and PASTA_DATA and unused PASTA_PORT and PASTA_CORE_PORT.
+Pasta uses [Space Monkey v0.6.0](https://github.com/jorgeper/spacemonkey/tree/v0.6.0).
+Run `bun install --frozen-lockfile` to install the pinned version.
+
+To test changes to Space Monkey locally, run `bun scripts/local-kit.ts <kit-worktree>`
+from the committed Pasta checkout. It verifies the library in a scratch copy and prints
+the folder and both revisions. In that copy run `bun run typecheck`, `bun test` and
+`bun run dev` with fresh PASTA_HOME and PASTA_DATA and unused PASTA_PORT and
+PASTA_CORE_PORT. Keep the local dependency in the scratch copy only.
 
 ## Installation and recovery
 
