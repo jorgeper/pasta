@@ -22,6 +22,7 @@ import { saywhatFrom } from "./dictate.ts";
 
 await app(
   pastaDef({
+    admin: process.env.PASTA_ADMIN || undefined,
     dataDir: process.env.PASTA_DATA || join(homedir(), ".local", "share", "pasta"),
     maxMb: Number(process.env.PASTA_MAX_MB || 100),
     url: process.env.PASTA_URL || undefined,

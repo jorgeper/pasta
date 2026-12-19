@@ -9,7 +9,8 @@ import { bundleCss, iconSvg, themeEarly } from "tofu/server";
 import { WORKLET_FILE } from "saywhat/web";
 import pkg from "../package.json" with { type: "json" };
 import { relay } from "./dictate.ts";
-import { cleanName, fileName, methods, Pasta, type Settings, versions, type Who } from "./methods.ts";
+import { guard, permissions } from "./access.ts";
+import { asText, cleanName, fileName, methods, Pasta, type Settings, versions, type Who } from "./methods.ts";
 import { COMMON, type Item, potOf, pots, type Store, tables } from "./store.ts";
 import { type Lang, langFor, t } from "./i18n.ts";
 
@@ -77,9 +78,10 @@ export function pastaDef(settings: Settings): AppDef {
    * The page, with the scratchpad already in it: the newest thing is drawn, and can be copied, without the page
    * asking for anything more. If the newest is a picture, the browser is told to start fetching it at once.
    */
-  function page(store: Store, me: Who, owner: string, lang: Lang): Asset {
+  function page(ctx:RouteCtx, store: Store, me: Who, owner: string, lang: Lang): Asset {
     const { policy } = site!;
     const template = site!.templates[lang];
+    guard(ctx.core,ctx.caller,owner,"items.read");
     const all = store.scratchpad(owner);
     const items: Item[] = [];
     let weight = 0;
@@ -91,7 +93,7 @@ export function pastaDef(settings: Settings): AppDef {
     const pot = potOf(owner);
     const common = owner === COMMON;
     const space = pot ?? (common ? "all" : "mine");
-    const pots = me.login ? store.pots(me.login).map((p) => ({ name: p.name, title: p.title })) : [];
+    const pots = me.login ? store.pots(me.login).filter(p=>!ctx.core.access||ctx.core.allowed(ctx.caller!,"items.read",p.name)).map((p) => ({ name: p.name, title: p.title })) : [];
     const boot = bootJson({ items, partial: items.length < all.length, space, pots, me: me.login ? me : null, link, lang, dictate: saywhat !== null });
     const first = all[0];
     const preload = first && first.stored === "file" && first.mime.startsWith("image/") ? `<link rel="preload" as="image" href="/api/items/${first.id}/raw">\n` : "";
@@ -114,6 +116,7 @@ export function pastaDef(settings: Settings): AppDef {
         `<div class="t-menu" id="places" popover><div class="t-menu-label">${escapeHtml(t(lang, "Pots"))}</div>${entries}</div>`;
     }
     const html = template
+      .replace("__ADMIN__",ctx.caller&&ctx.core.access?.admin(ctx.caller)?'<a class="t-btn" href="/admin">Administration</a>':"")
       .replace("__BOOT__", () => boot)
       .replace("__PRELOAD__", preload)
       .replace("__WHO__", () => top)
@@ -130,6 +133,7 @@ export function pastaDef(settings: Settings): AppDef {
     const preload = item.stored === "file" && item.mime.startsWith("image/") ? `<link rel="preload" as="image" href="/${item.slug}/raw">\n` : "";
     const html = template
       .replace('class="app pad"', 'class="app pad shared"')
+      .replace("__ADMIN__","")
       .replace("__BOOT__", () => boot)
       .replace("__PRELOAD__", preload)
       .replace("__WHO__", `<a class="t-brand who" href="/">${liveMark(true, lang)}<span class="t-brand-name">Pasta</span></a>`)
@@ -143,12 +147,17 @@ export function pastaDef(settings: Settings): AppDef {
    * one thing done here and not by a method: a call carries JSON of 1 MB at most, and an upload may be a
    * hundred times that. `add` and `put` keep what they are given the same way.
    */
-  async function take(core: Core, owner: string, req: Request, url: URL, nameFromPath: string | null = null): Promise<Item[]> {
-    const takeOne = (o: string, bytes: Uint8Array, mime: string, name: string | null) => pasta.take(core.db, o, bytes, mime, name);
+  async function take(ctx: RouteCtx, owner: string, req: Request, url: URL, nameFromPath: string | null = null): Promise<Item[]> {
+    const {core,caller}=ctx;
+    const takeOne = (o: string, bytes: Uint8Array, mime: string, name: string | null) => {
+      guard(core,caller,o,name||!asText(bytes)||mime.startsWith("image/")?"items.upload":"items.createText");
+      return pasta.take(core.db,o,bytes,mime,name);
+    };
     const encoder = new TextEncoder();
     const type = req.headers.get("content-type") ?? "";
     if (type.startsWith("multipart/form-data")) {
       const form = await req.formData();
+      if(Array.from(form.values()).some(x=>typeof x!=="string")) guard(core,caller,owner,"items.upload");
       const made: Item[] = [];
       for (const [, value] of form) {
         if (typeof value === "string") {
@@ -210,7 +219,7 @@ export function pastaDef(settings: Settings): AppDef {
       }
       if (method === "POST") {
         const owner = pasta.ownerFor(core.db, me, space);
-        const made = await take(core, owner, req, url);
+        const made = await take(ctx, owner, req, url);
         if (made.length === 0) return fail(400, "nothing was sent");
         changed(core, owner);
         return json({ items: made }, 201);
@@ -298,10 +307,12 @@ export function pastaDef(settings: Settings): AppDef {
         // The person's own scratchpad at `/`, the common one at `/all`, a pot at `/pot/<name>`.
         if (path === "/" || path === "/all" || (potSpace && !inPot![2])) {
           const me = whoIs(ctx);
-          return asset(req, page(store, me, pasta.ownerFor(core.db, me, potSpace ?? (path === "/all" ? "all" : "mine")), langOf(req)), "private, no-cache");
+          return asset(req, page(ctx, store, me, pasta.ownerFor(core.db, me, potSpace ?? (path === "/all" ? "all" : "mine")), langOf(req)), "private, no-cache");
         }
         if (potSpace && inPot![2] === "raw") {
-          const item = store.latest(pasta.ownerFor(core.db, whoIs(ctx), potSpace));
+          const owner=pasta.ownerFor(core.db,whoIs(ctx),potSpace);
+          guard(core,ctx.caller,owner,"items.read");
+          const item = store.latest(owner);
           return item ? raw(store, item, false) : fail(404, "the pot is empty");
         }
         const a = assets.get(path);
@@ -332,7 +343,7 @@ export function pastaDef(settings: Settings): AppDef {
         const owner = pasta.ownerFor(core.db, whoIs(ctx), potSpace ?? (path === "/all" || put?.[1] ? "all" : "mine"));
         const file = potPut ?? put?.[2];
         const name = file ? cleanName(decodeURIComponent(file)) : null;
-        const made = await take(core, owner, req, url, name);
+        const made = await take(ctx, owner, req, url, name);
         if (made.length === 0) return fail(400, "nothing was sent");
         changed(core, owner);
         const base = `${req.headers.get("x-forwarded-proto") ?? url.protocol.replace(":", "")}://${req.headers.get("host") ?? url.host}`;
@@ -359,11 +370,19 @@ export function pastaDef(settings: Settings): AppDef {
     store: join(settings.dataDir, "pasta.db"),
     migrations: [tables, pots],
     maxBody: pasta.maxBytes,
+    permissions:settings.admin?permissions(pasta,settings.admin):undefined,
     methods: methods(pasta),
     identify: tailscaleIdentity("member", { nobody: "guest" }),
     gate,
     routes,
-    async started() {
+    async started(core) {
+      if(settings.admin) core.db.exec(`
+        CREATE TABLE IF NOT EXISTS managed_pots(name TEXT PRIMARY KEY REFERENCES pots(name) ON DELETE CASCADE);
+        CREATE TABLE IF NOT EXISTS text_requests(person TEXT,pot TEXT,request TEXT,id TEXT,PRIMARY KEY(person,pot,request));
+      `);
+      else if(core.db.query("SELECT 1 FROM sqlite_master WHERE name='managed_pots'").get()) {
+        throw Error("Restore the trusted PASTA_ADMIN before opening managed pots.");
+      }
       site = await buildSite();
     },
   };

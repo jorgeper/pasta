@@ -4,6 +4,10 @@ What changed for the people who use pasta, newest first.
 
 ## Unreleased
 
+### Added
+
+- Administrators can create pots, grant roles and register connected apps in Settings. Members can approve text access to one pot and an administrator can revoke it immediately.
+
 ## 0.7.0-rc.2 - 2026-12-07
 
 ### Changed

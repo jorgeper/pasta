@@ -1,3 +1,4 @@
+import { forget, protect } from "./access.ts";
 // What pasta can do, said once. Each method here is a call from the page's API, a command (`pasta list`) and,
 // where agents may call it, an MCP tool. Who may call each is decided here and nowhere else:
 //   member  a person Tailscale names: their own scratchpad, and Everyone's
@@ -84,6 +85,7 @@ export interface Who {
 }
 
 export interface Settings {
+  admin?: string;
   /** Where everything pasted is kept: `pasta.db` and `blobs/`. */
   dataDir: string;
   /** The full HTTPS address the page is served at, when it is known. */
@@ -161,6 +163,14 @@ export class Pasta {
   /** Tells everyone who can see one of these owners' things to look again. */
   tell(db: Database, emit: (event: object, to?: { person: string }) => void, ...owners: string[]): void {
     const people = new Set<string>();
+    if(this.settings.admin) {
+      for(const owner of new Set(owners)) {
+        const recipients=this.audience(db,owner);
+        if(!recipients) emit({type:"change"});
+        else for(const person of recipients) emit({type:"change",pot:potOf(owner)},{person});
+      }
+      return;
+    }
     for (const owner of new Set(owners)) {
       const some = this.audience(db, owner);
       if (some === null) return emit({ type: "change" });
@@ -247,7 +257,7 @@ export function methods(pasta: Pasta): Table {
     return pot;
   };
 
-  return {
+  const table:Table = {
     versions: method({
       about: "The versions of pasta and of tofu and spacemonkey, which it is built on.",
       who: ["member", "guest", "agent"],
@@ -309,6 +319,7 @@ export function methods(pasta: Pasta): Table {
       async run(ctx, input) {
         if (input.text.length === 0) throw new RpcError("invalid", "nothing was sent");
         const owner = ownerOf(ctx, input);
+        if(ctx.access && potOf(owner) && !asText(new TextEncoder().encode(input.text)) && !ctx.allowed("items.upload",potOf(owner)!)) throw new RpcError("forbidden","File uploads are disabled.");
         const item = await pasta.take(ctx.db, owner, new TextEncoder().encode(input.text), "text/plain", input.name ? cleanName(input.name) : null);
         changed(ctx, owner);
         return item;
@@ -486,7 +497,7 @@ export function methods(pasta: Pasta): Table {
         const store = pasta.store(ctx.db);
         if (ctx.caller.kind === "owner") return store.pots();
         const me = pasta.who(ctx.caller, ctx.db);
-        return me.login ? store.pots(me.login) : [];
+        return me.login ? store.pots(me.login).filter(p=>!ctx.access||ctx.allowed("items.read",p.name)) : [];
       },
       show: (pots: Pot[]) => (pots.length === 0 ? "No pots yet." : pots.map(potLine).join("\n")),
     }),
@@ -554,6 +565,7 @@ export function methods(pasta: Pasta): Table {
         const store = pasta.store(ctx.db);
         const gone = logins(input.people);
         store.removePeople(pot.name, gone);
+        for(const person of gone) forget(ctx.db,pot.name,person);
         // The people taken out are told too, so that a page showing the pot finds it gone.
         for (const person of gone) ctx.emit({ type: "change" }, { person });
         changed(ctx, potOwner(pot.name));
@@ -576,12 +588,14 @@ export function methods(pasta: Pasta): Table {
         }
         // Told before it goes, while it is still known who was in it.
         changed(ctx, potOwner(pot.name));
+        forget(ctx.db,pot.name);
         store.deletePot(pot.name);
         return { deleted: pot.name, tossed: n };
       },
       show: (r: { deleted: string; tossed: number }) => `Deleted ${r.deleted}${r.tossed ? `, and tossed ${r.tossed}` : ""}.`,
     }),
   };
+  return pasta.settings.admin ? protect(pasta,table,ownerOf) : table;
 }
 
 /** Logins as they are kept: trimmed, lowercase, each once. */
@@ -624,7 +638,7 @@ export function kebab(words: string): string {
 }
 
 /** The bytes as text, when they are text: small enough, valid UTF-8, and nothing a text file would not hold. */
-function asText(bytes: Uint8Array): string | null {
+export function asText(bytes: Uint8Array): string | null {
   if (bytes.length > TEXT_MAX) return null;
   if (bytes.includes(0)) return null;
   try {
