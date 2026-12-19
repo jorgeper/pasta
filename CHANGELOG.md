@@ -4,6 +4,8 @@ What changed for the people who use pasta, newest first.
 
 ## Unreleased
 
+## 0.7.0-rc.3 - 2026-12-19
+
 ### Fixed
 
 - When a connection fails, Pasta explains how to check the app’s registration or restart an expired approval.
