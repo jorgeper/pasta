@@ -45,7 +45,11 @@ test("roles on managed pots cover page, individual IDs, uploads, bulk operations
     expect((await ask("a","/pot/demo")).status).toBe(403);
     expect((await ask("a","/pot/demo/raw")).status).toBe(403);
     app.stop();app=await open(def,home);
+    expect(await call("b","text.read",{pot:"demo"})).toMatchObject({text:payload.text});
     await expect(call("a","text.add",payload)).rejects.toThrow();
+    give("a","Text author");
+    expect(await call("a","text.add",payload)).toEqual(made);
+    expect(await call("a","text.list",{pot:"demo"})).toHaveLength(1);
     expect(JSON.stringify(app.core.db.query("SELECT * FROM sm_audit").all())).not.toContain(payload.text);
   }finally{app.stop();rmSync(home,{recursive:true,force:true});}
 });

@@ -1,7 +1,7 @@
 # Give a connected app access to a pot
 
 **Pending library pin.** This branch needs the unreleased Space Monkey administration API
-tested at fcf8ebd89787cfe85b83a5b9266209e8066d8291. Do not deploy this branch. After approval
+tested at 118ba252e6ca47f45aaea4f2df76024ccfe3eca9. Do not deploy this branch. After approval
 pin the first released tag containing that code in package.json, regenerate bun.lock and
 repeat the checks. For local testing run `bun scripts/local-kit.ts <kit-worktree>` from the
 committed application. It prints the new scratch copy and both revisions and verifies the

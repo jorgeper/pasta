@@ -103,8 +103,8 @@ export class Pasta {
   readonly link: string | null;
   readonly home: URL | null;
   readonly maxBytes: number;
-  private kept: Store | null = null;
-  private unclaimed = true;
+  private readonly stores = new WeakMap<Database, Store>();
+  private readonly claimed = new WeakSet<Database>();
 
   constructor(readonly settings: Settings) {
     this.link = settings.link?.replace(/\/+$/, "") || null;
@@ -114,7 +114,13 @@ export class Pasta {
 
   /** The store, in the database the core opened. */
   store(db: Database): Store {
-    return (this.kept ??= new Store(db, join(this.settings.dataDir, "blobs")));
+    // Reopening the same app definition after a restart gives us a new database handle.
+    let store = this.stores.get(db);
+    if (!store) {
+      store = new Store(db, join(this.settings.dataDir, "blobs"));
+      this.stores.set(db, store);
+    }
+    return store;
   }
 
   /**
@@ -124,10 +130,10 @@ export class Pasta {
   who(caller: Caller | null, db: Database): Who {
     const person = caller?.kind === "person" && caller.person.role === "member" ? caller.person : null;
     const login = person?.id || null;
-    if (login && this.unclaimed) {
+    if (login && !this.claimed.has(db)) {
       // What was pasted before there were private scratchpads goes to the first person who can be named.
       this.store(db).claim(login);
-      this.unclaimed = false;
+      this.claimed.add(db);
     }
     return { login, name: login ? (person!.name ?? "").trim().slice(0, 100) || login : null };
   }
