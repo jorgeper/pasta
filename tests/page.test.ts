@@ -33,9 +33,9 @@ test("the settings are in the page: a theme choice, and the versions of pasta, t
   const said = (name: string) => new RegExp(`id="v-${name}">([^<]*)<`).exec(html)![1];
   expect(said("pasta")).toBe(pkg.version);
   expect(pkg.dependencies.tofu).toEndWith(`#v${said("tofu")}`);
-  // While the kit is worked on beside pasta (`file:../spacemonkey`), its version is the working copy's.
+  // A local checkout or an exact Git commit reports the version from the installed manifest.
   const kit = pkg.dependencies.spacemonkey!;
-  if (kit.startsWith("file:")) expect(said("spacemonkey")).toBe((await Bun.file(join(import.meta.dir, "..", "node_modules", "spacemonkey", "package.json")).json()).version);
+  if (kit.startsWith("file:") || /#[a-f0-9]{40}$/.test(kit)) expect(said("spacemonkey")).toBe((await Bun.file(join(import.meta.dir, "..", "node_modules", "spacemonkey", "package.json")).json()).version);
   else expect(kit).toEndWith(`#v${said("spacemonkey")}`);
   expect(html).not.toContain("__VERSION_");
   app.close();

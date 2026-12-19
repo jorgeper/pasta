@@ -20,13 +20,14 @@ import { app } from "spacemonkey";
 import { pastaDef } from "./app.ts";
 import { saywhatFrom } from "./dictate.ts";
 
-await app(
-  pastaDef({
-    admin: process.env.PASTA_ADMIN || undefined,
-    dataDir: process.env.PASTA_DATA || join(homedir(), ".local", "share", "pasta"),
-    maxMb: Number(process.env.PASTA_MAX_MB || 100),
-    url: process.env.PASTA_URL || undefined,
-    link: process.env.PASTA_LINK || undefined,
-    saywhat: saywhatFrom(process.env),
-  }),
-);
+const windows = process.platform === "win32" ? await import("./windows.ts") : undefined;
+const def = pastaDef({
+  admin: windows?.login || process.env.PASTA_ADMIN || undefined,
+  dataDir: process.env.PASTA_DATA || windows?.data || join(homedir(), ".local", "share", "pasta"),
+  maxMb: Number(process.env.PASTA_MAX_MB || 100),
+  url: windows?.page || process.env.PASTA_URL || undefined,
+  link: process.env.PASTA_LINK || undefined,
+  saywhat: saywhatFrom(process.env),
+});
+windows?.configure(def);
+await app(def);

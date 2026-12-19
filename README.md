@@ -124,7 +124,38 @@ have not been tried on a phone yet. In the Shortcuts app:
 
 The page can also be put on the home screen (Share, *Add to Home Screen*).
 
-## Try it
+## Windows
+
+Use a dedicated installation clone. Add its `bin` directory to your user Path once.
+In PowerShell, from the root of that clone, run
+
+```powershell
+bun install --frozen-lockfile
+pasta setup
+pasta start
+pasta doctor
+pasta web link
+```
+
+Open the private link on this computer within five minutes. It works once. Signing in again
+replaces the previous session. A session ends after twelve hours or when Pasta stops.
+The signed-in Windows user is the administrator. Keep the page (127.0.0.1 on port 7378)
+and core (port 7377) local. Windows uses this sign-in instead of proxy headers and ignores
+`PASTA_ADMIN` and `PASTA_URL`. Data lives under `~/.pasta/state/data`. An existing Linux
+installation has its own data.
+
+Use `pasta status`, `pasta stop`, `pasta start` or `pasta restart` from any directory.
+Pasta runs as your user. Start it again after a restart of Windows.
+
+From the installation clone, `bun scripts/update.ts --branch main` fetches the branch from
+origin, checks out its commit, installs dependencies and restarts Pasta. Substitute the
+branch you want to try. Only versions with Windows support can be installed. The updater
+requires the default data directory for your Pasta home. Use `--list` to see tags and
+backups, a tag or `--latest` to install a release, and `--rollback` to put back the code
+and data saved before the last update. Changes since the update are set aside under
+`~/.pasta/backups` and disappear from the running app. Keep these backups private.
+
+## Try it on Linux
 
 Needs [Bun](https://bun.sh).
 

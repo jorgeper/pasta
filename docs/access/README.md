@@ -1,7 +1,8 @@
 # Give a connected app access to a pot
 
-**Pending library pin.** This branch needs the unreleased Space Monkey administration API
-tested at 118ba252e6ca47f45aaea4f2df76024ccfe3eca9. Do not deploy this branch. After approval
+**Pending release tag.** This trial pins the unreleased Space Monkey commit
+118ba252e6ca47f45aaea4f2df76024ccfe3eca9 over Git. It must be available to the installation
+before installing Pasta. Do not deploy this branch. After approval
 pin the first released tag containing that code in package.json, regenerate bun.lock and
 repeat the checks. For local testing run `bun scripts/local-kit.ts <kit-worktree>` from the
 committed application. It prints the new scratch copy and both revisions and verifies the
@@ -10,7 +11,8 @@ PASTA_HOME and PASTA_DATA and unused PASTA_PORT and PASTA_CORE_PORT.
 
 ## Installation and recovery
 
-The operator sets PASTA_ADMIN to a trusted lowercase login and PASTA_URL to the canonical
+On Windows use the local account and `pasta web link` as described in the README.
+On Linux the operator sets PASTA_ADMIN to a trusted lowercase login and PASTA_URL to the canonical
 page origin. Use a trusted identity proxy that strips incoming identity headers and supplies
 the real login. Keep both listeners on loopback. Only the page may be proxied. Use HTTPS
 except for a local 127.0.0.1 trial. Recover access by replacing the administrator login and
