@@ -34,6 +34,11 @@ __FONT____PRELOAD__<style>__CSS__</style>
     </div>
   </header>
   <div class="t-banner strip" id="offline" role="status" hidden>{{Reconnecting…}}</div>
+  <div id="permission-error" class="t-banner danger strip" hidden>
+    <span role="alert" id="permission-message"></span>
+    <button type="button" class="t-btn small quiet" id="permission-dismiss">{{Dismiss}}</button>
+  </div>
+  <div id="permission-tip" role="tooltip" popover="manual"></div>
   <div class="composer" id="composer">
     <div class="inputs" id="pad-inputs">
       <button class="t-btn icon add" id="add" type="button" title="{{Add a file or photo}}" aria-label="{{Add a file or photo}}"><tofu-icon name="add" size="22"></tofu-icon></button>

@@ -62,6 +62,30 @@ test("roles on managed pots cover page, individual IDs, uploads, bulk operations
     const give=(subject:string,name:string,pot="demo",op="assign")=>admin({op,subject,name,resources:[pot]});
     give("a","Text author");give("b","Viewer");give("other","Text author","private");
     give("b","Text author","private");
+    // The first paint and subsequent reloads must agree, including move destinations.
+    const boot = async (id:string) => {
+      const html=await (await ask(id,"/pot/demo")).text();
+      return JSON.parse(/id="boot">(.+?)<\/script>/s.exec(html)![1]!);
+    };
+    const hints = async (id:string,space:string) => {
+      const res=await ask(id,"/api/items?space="+space+"&access=1");
+      return (await res.json() as {access:{actions:string[];moveTo:string[]}}).access;
+    };
+    const writer={actions:["items.read","items.createText"],moveTo:[]};
+    const viewer={actions:["items.read"],moveTo:[]};
+    expect((await boot("a")).access).toEqual(writer);
+    expect(await hints("a","demo")).toEqual(writer);
+    expect((await boot("b")).access).toEqual(viewer);
+    expect(await hints("b","demo")).toEqual(viewer);
+    expect((await hints("a","mine")).moveTo).toEqual([]);
+    admin({op:"role",name:"Mover",actions:["items.move"]});
+    give("a","Mover");
+    expect((await hints("a","mine")).moveTo).toEqual(["demo"]);
+    expect((await hints("a","demo")).actions).toContain("items.move");
+    give("a","Mover","demo","remove");
+    expect((await hints("a","mine")).moveTo).toEqual([]);
+    expect((await ask("a","/api/items?space=demo&name=image.png","image")).status).toBe(403);
+    expect((await ask("b","/api/items?space=demo","text")).status).toBe(403);
     const item=await call("other","add",{space:"private",text:"private marker"}) as {id:string};
     const payload={pot:"demo",request:crypto.randomUUID(),text:"branch trial 42"};
     const made=await call("a","text.add",payload);

@@ -9,7 +9,7 @@ import { bundleCss, iconSvg, themeEarly } from "tofu/server";
 import { WORKLET_FILE } from "saywhat/web";
 import pkg from "../package.json" with { type: "json" };
 import { relay } from "./dictate.ts";
-import { guard, permissions } from "./access.ts";
+import { guard, pageAccess, permissions } from "./access.ts";
 import { asText, cleanName, fileName, methods, Pasta, type Settings, versions, type Who } from "./methods.ts";
 import { COMMON, type Item, potOf, pots, type Store, tables } from "./store.ts";
 import { type Lang, langFor, t } from "./i18n.ts";
@@ -94,7 +94,8 @@ export function pastaDef(settings: Settings): AppDef {
     const common = owner === COMMON;
     const space = pot ?? (common ? "all" : "mine");
     const pots = me.login ? store.pots(me.login).filter(p=>!ctx.core.access||ctx.core.allowed(ctx.caller!,"items.read",p.name)).map((p) => ({ name: p.name, title: p.title })) : [];
-    const boot = bootJson({ items, partial: items.length < all.length, space, pots, me: me.login ? me : null, link, lang, dictate: saywhat !== null });
+    const access = pageAccess(ctx, pot, pots.map(p=>p.name));
+    const boot = bootJson({ items, partial: items.length < all.length, space, pots, access, me: me.login ? me : null, link, lang, dictate: saywhat !== null });
     const first = all[0];
     const preload = first && first.stored === "file" && first.mime.startsWith("image/") ? `<link rel="preload" as="image" href="/api/items/${first.id}/raw">\n` : "";
     // The name in the top bar. For a person with a login it is also the switch between their pots: Mine, Everyone
@@ -215,7 +216,11 @@ export function pastaDef(settings: Settings): AppDef {
     if (path === "/api/items") {
       if (method === "GET") {
         const archived = url.searchParams.get("archived") === "1";
-        return json({ items: await call("list", { space, archived, q: url.searchParams.get("q") ?? undefined }) });
+        const items = await call("list", { space, archived, q: url.searchParams.get("q") ?? undefined });
+        const access = url.searchParams.has("access") && core.access
+          ? pageAccess(ctx, potOf(pasta.ownerFor(core.db, me, space)), me.login ? store.pots(me.login).map((p) => p.name) : [])
+          : undefined;
+        return json({ items, access });
       }
       if (method === "POST") {
         const owner = pasta.ownerFor(core.db, me, space);

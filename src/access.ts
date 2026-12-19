@@ -1,4 +1,4 @@
-import { type Caller, type Ctx, method, type Permissions, RpcError, type Table } from "spacemonkey";
+import { type Caller, type Ctx, method, type Permissions, type RouteCtx, RpcError, type Table } from "spacemonkey";
 import { z } from "zod";
 import { kebab, type Pasta } from "./methods.ts";
 import { potOf, potOwner } from "./store.ts";
@@ -16,6 +16,19 @@ const labels = {
 };
 const local="#local";
 const refused=():never=>{throw new RpcError("forbidden","Access denied.");};
+
+export type ItemAction = keyof typeof labels;
+export type PageAccess = { actions: ItemAction[]; moveTo: string[] };
+
+/** Hints for the page only. Every request still checks the live permissions. */
+export function pageAccess({core,caller}:RouteCtx, pot:string|null, destinations:string[]):PageAccess|undefined {
+  const access=core.access;
+  if(!access || !caller) return undefined;
+  const allowed=(action:ItemAction,id:string)=>access.check(caller,action,id,false).allowed;
+  const actions=(Object.keys(labels) as ItemAction[]).filter(action=>!pot||allowed(action,pot));
+  const moveTo=actions.includes("items.move") ? destinations.filter(id=>allowed("items.read",id)&&allowed("items.move",id)) : [];
+  return {actions,moveTo};
+}
 
 export function permissions(pasta:Pasta,admin:string):Permissions {
   return {

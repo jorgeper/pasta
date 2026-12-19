@@ -7,6 +7,7 @@ import { saywhatSource } from "saywhat/web";
 // Pasta moves at tofu's full setting unless the person has chosen less in this browser. The page says so itself
 // (`data-motion` in index.html); tofu's script, having no choice to apply, takes that away, and this puts it back.
 if (getMotion() === "system") applyMotion("full");
+import type { ItemAction, PageAccess } from "../access.ts";
 import { detect, URL_ANY, type Kind } from "../detect.ts";
 import { chosenLang, errorIn, LANG_COOKIE, type Lang, t } from "../i18n.ts";
 
@@ -73,14 +74,102 @@ const openIds = new Set<string>();
 const cards = new Map<string, { el: HTMLElement; sig: string }>();
 let loads = 0;
 
+// ---------- permissions
+
+let access: PageAccess | undefined;
+const can = (action: ItemAction) => !access || access.actions.includes(action);
+const canMoveTo = (to: string) => can("items.move") && (!access || to === "mine" || to === "all" || access.moveTo.includes(to));
+const noPermission: Record<ItemAction, string> = {
+  "items.upload": tr("You don't have permission to upload files or images to this pot."),
+  "items.createText": tr("You don't have permission to add text to this pot."),
+  "items.archive": tr("You don't have permission to shelve items in this pot."),
+  "items.restore": tr("You don't have permission to restore items in this pot."),
+  "items.delete": tr("You don't have permission to delete items in this pot."),
+  "items.move": tr("You don't have permission to move items from this pot."),
+  "items.edit": tr("You don't have permission to change how items are displayed in this pot."),
+  "items.read": tr("You don't have permission to read this pot."),
+  "items.share": tr("You don't have permission to share items from this pot."),
+};
+const moveDenied = tr("You don't have permission to move items to this pot.");
+const banner = $("permission-error");
+function permissionError(reason: string): void {
+  banner.hidden = false;
+  $("permission-message").textContent = reason;
+}
+$("permission-dismiss").addEventListener("click", () => { banner.hidden = true; });
+
+const tip = $("permission-tip");
+function hideTip(): void {
+  if (tip.matches(":popover-open")) tip.hidePopover();
+}
+document.addEventListener("pointerover", (e) => {
+  const target = (e.target as Element).closest<HTMLElement>("[data-denied]");
+  if (!target?.dataset.denied || e.pointerType === "touch") return;
+  tip.textContent = target.dataset.denied;
+  tip.showPopover();
+  const r = target.getBoundingClientRect();
+  const x = r.left + (r.width - tip.offsetWidth) / 2;
+  tip.style.left = Math.max(8, Math.min(x, innerWidth - tip.offsetWidth - 8)) + "px";
+  tip.style.top = (r.top > tip.offsetHeight + 16 ? r.top - tip.offsetHeight - 8 : r.bottom + 8) + "px";
+});
+document.addEventListener("pointerout", hideTip);
+document.addEventListener("scroll", hideTip, true);
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") hideTip(); });
+document.addEventListener("pointerup", (e) => {
+  const reason = (e.target as Element).closest<HTMLElement>("[data-denied]")?.dataset.denied;
+  if (reason && e.pointerType === "touch") permissionError(reason);
+});
+
+function restrict<T extends HTMLElement>(control: T, reason?: string): T {
+  if (control instanceof HTMLTextAreaElement) control.readOnly = Boolean(reason);
+  else control.toggleAttribute("disabled", Boolean(reason));
+  if (reason) {
+    if (control.title) {
+      control.dataset.originalTitle = control.title;
+      control.removeAttribute("title");
+    }
+    control.dataset.denied = reason;
+    control.setAttribute("aria-description", reason);
+  } else {
+    if (control.dataset.originalTitle) {
+      control.title = control.dataset.originalTitle;
+      delete control.dataset.originalTitle;
+    }
+    delete control.dataset.denied;
+    control.removeAttribute("aria-description");
+  }
+  return control;
+}
+
+function setAccess(next?: PageAccess): void {
+  if (JSON.stringify(next) === JSON.stringify(access)) return;
+  if (access && !can("items.read") && next?.actions.includes("items.read")) banner.hidden = true;
+  access = next;
+  hideTip();
+  const text = can("items.createText");
+  restrict($("add"), can("items.upload") ? undefined : noPermission["items.upload"]);
+  restrict(archiveAll, can("items.archive") ? undefined : noPermission["items.archive"]);
+  restrict(box, text ? undefined : noPermission["items.createText"]);
+  box.placeholder = text ? tr("Throw some pasta in the pot…") : noPermission["items.createText"];
+  if (mic) restrict(mic, text ? undefined : noPermission["items.createText"]);
+  updateSend();
+}
+
 // ---------- talking to the server
+
+class PageError extends Error {
+  constructor(readonly status: number, message: string) { super(message); }
+}
 
 async function call<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(path, init);
   if (!res.ok) {
     const body = (await res.json().catch(() => null)) as { error?: string } | null;
     // The server says what went wrong in English; it is said here in the page's language.
-    throw new Error(body?.error ? errorIn(lang, body.error) : res.status === 413 ? tr("that is too large") : tr("failed ({0})", res.status));
+    if (res.status === 403 && init?.method && init.method !== "GET") void load();
+    throw new PageError(res.status, res.status === 401 ? tr("Your session expired. Sign in again.")
+      : res.status === 403 ? tr("Your role doesn't allow this action in this pot.")
+      : body?.error ? errorIn(lang, body.error) : res.status === 413 ? tr("that is too large") : tr("failed ({0})", res.status));
   }
   return (await res.json()) as T;
 }
@@ -108,17 +197,24 @@ async function load(told = false): Promise<void> {
     empty.hidden = false;
   }, 300);
   try {
-    const got = await call<{ items: Item[] }>(`/api/items${q}`);
+    const got = await call<{ items: Item[]; access?: PageAccess }>(`/api/items${q}&access=1`);
     clearTimeout(slow);
     if (mine !== loads || wanted !== view) return;
     // What this page sent itself is already shown, or still on its way: only what came from elsewhere is news.
     const had = new Set(items.map((i) => i.id));
     if (told && view === "pad" && working === 0 && got.items.some((i) => !had.has(i.id))) arrived();
+    setAccess(got.access);
     items = got.items;
     render();
   } catch (err) {
     clearTimeout(slow);
-    oops(message(err));
+    if (mine !== loads || wanted !== view) return;
+    if (err instanceof PageError && [401, 403, 404].includes(err.status)) {
+      setAccess({ actions: [], moveTo: [] });
+      items = [];
+      render();
+      permissionError(err.status === 403 ? noPermission["items.read"] : message(err));
+    } else oops(message(err));
   }
 }
 
@@ -165,6 +261,8 @@ function busy(change: number): void {
 
 async function addText(text: string): Promise<void> {
   if (shared || !text.trim()) return;
+  if (!can("items.createText")) return permissionError(noPermission["items.createText"]);
+  banner.hidden = true;
   if (view !== "pad") show("pad");
   const temp: Item = {
     id: `sending-${++sendingCount}`,
@@ -190,7 +288,8 @@ async function addText(text: string): Promise<void> {
       if (!items.some((i) => i.id === item.id)) items.unshift(item);
     }
   } catch (err) {
-    oops(tr("Not added: {0}", message(err)));
+    if (err instanceof PageError && err.status === 403) permissionError(noPermission["items.createText"]);
+    else oops(tr("Not added: {0}", message(err)));
     // The words go back in the box, so they are not lost.
     if (box.value === "") {
       box.value = text;
@@ -205,6 +304,8 @@ async function addText(text: string): Promise<void> {
 
 async function addFiles(files: Iterable<File | Blob>): Promise<void> {
   if (shared) return;
+  if (!can("items.upload")) return permissionError(noPermission["items.upload"]);
+  banner.hidden = true;
   busy(1);
   try {
     for (const file of files) {
@@ -231,7 +332,8 @@ async function added(request: Promise<{ items: Item[] }>): Promise<void> {
     render();
     toTop();
   } catch (err) {
-    oops(tr("Not added: {0}", message(err)));
+    if (err instanceof PageError && err.status === 403) permissionError(noPermission["items.upload"]);
+    else oops(tr("Not added: {0}", message(err)));
   }
 }
 
@@ -279,7 +381,7 @@ document.addEventListener("paste", (e) => {
   if (target === search) return;
   const files = [...data.files];
   // Words pasted into words already being typed join them, as in any text box.
-  if (target === box && box.value !== "" && files.length === 0) return;
+  if (target === box && !box.readOnly && box.value !== "" && files.length === 0) return;
   e.preventDefault();
   if (files.length > 0) void addFiles(files);
   else void addText(data.getData("text/plain"));
@@ -293,6 +395,9 @@ window.addEventListener("dragenter", (e) => {
   if (!hasFiles(e)) return;
   e.preventDefault();
   dragDepth++;
+  const file = e.dataTransfer?.types.includes("Files");
+  const action = file ? "items.upload" : "items.createText";
+  $("drop").querySelector("span")!.textContent = can(action) ? tr("Drop it in the pot") : noPermission[action];
   $("drop").hidden = false;
 });
 window.addEventListener("dragover", (e) => {
@@ -319,8 +424,16 @@ function boxChanged(): void {
   box.style.height = `${box.scrollHeight}px`;
   const has = box.value.trim() !== "";
   app.classList.toggle("has-text", has);
-  send.title = tr(has ? "Add" : "Paste from the clipboard");
-  send.setAttribute("aria-label", send.title);
+  updateSend();
+}
+
+function updateSend(): void {
+  const has = box.value.trim() !== "";
+  const blocked = !can("items.createText") && (has || !can("items.upload"));
+  restrict(send, blocked ? noPermission["items.createText"] : undefined);
+  const label = tr(has ? "Add" : "Paste from the clipboard");
+  if (!blocked) send.title = label;
+  send.setAttribute("aria-label", label);
 }
 
 /** The microphone beside the box, when saywhat is set up (see `dictation`). */
@@ -333,6 +446,7 @@ function sendBox(): void {
   const text = box.value;
   // What is said is only ever sent by the person, once they have stopped the microphone.
   if (!text.trim() || dictating()) return;
+  if (!can("items.createText")) return permissionError(noPermission["items.createText"]);
   box.value = "";
   boxChanged();
   void addText(text);
@@ -646,6 +760,7 @@ async function change(path: string, method: string): Promise<void> {
   try {
     await call(path, { method });
   } catch (err) {
+    if (err instanceof PageError && err.status === 403) return permissionError(message(err));
     oops(message(err));
   }
   await load();
@@ -773,16 +888,21 @@ function card(item: Item): HTMLElement {
     }
     select.addEventListener("change", () => {
       const show = select.value === found.guessed ? null : select.value;
-      rawIds.delete(item.id);
-      item.show = show;
-      render();
-      // On a shared page the choice is the viewer's own, for now; the thing itself is not theirs to change.
-      if (shared) return;
-      void call(`/api/items/${item.id}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ show }) }).catch(
-        (err) => oops(message(err)),
-      );
+      const draw = () => {
+        rawIds.delete(item.id);
+        item.show = show;
+        render();
+      };
+      if (shared) return draw();
+      select.disabled = true;
+      void call(`/api/items/${item.id}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ show }) })
+        .then(draw, (err) => {
+          select.value = found.kind;
+          if (err instanceof PageError && err.status === 403) permissionError(noPermission["items.edit"]);
+          else oops(message(err));
+        }).finally(() => { select.disabled = false; });
     });
-    head.append(select);
+    head.append(restrict(select, shared || can("items.edit") ? undefined : noPermission["items.edit"]));
 
     const raw = canPreview(found) && rawIds.has(item.id);
     const drawn = textBody(item, found, raw);
@@ -817,36 +937,32 @@ function card(item: Item): HTMLElement {
   if (space === "all") {
     const shareButton = act(tr("Share"), "share", (b) => share(b, item));
     shareButton.title = item.slug ? tr("Copy {0}", shareUrl(item)) : tr("Make a link to this and copy it");
-    acts.append(shareButton);
+    acts.append(restrict(shareButton, can("items.share") ? undefined : noPermission["items.share"]));
   }
   if (item.slug && space === "all") {
     // The link it has: a press renames it or takes it away.
     const chip = act(`/${item.slug}`, "small quiet slug", () => void renameLink(item));
     chip.title = tr("Rename the link, or take it away");
-    head.querySelector(".when")?.after(chip);
+    head.querySelector(".when")?.after(restrict(chip, can("items.share") ? undefined : noPermission["items.share"]));
   }
-  if (item.archived === null) {
-    acts.append(
-      act(tr("Shelve"), "", () => {
-        drop(item.id);
-        void change(`/api/items/${item.id}/archive`, "POST");
-      }),
-    );
-  } else {
-    acts.append(
-      act(tr("Restore"), "", () => {
-        drop(item.id);
-        void change(`/api/items/${item.id}/restore`, "POST");
-      }),
-    );
-  }
+  const shelve = item.archived === null;
+  const action = shelve ? "items.archive" : "items.restore";
+  const toggle = act(tr(shelve ? "Shelve" : "Restore"), "", (button) => {
+    button.disabled = true;
+    void change(`/api/items/${item.id}/${shelve ? "archive" : "restore"}`, "POST")
+      .finally(() => { button.disabled = !can(action); });
+  });
+  acts.append(restrict(toggle, can(action) ? undefined : noPermission[action]));
   acts.append(el("span", "t-spacer"));
   if (known) {
     // To another of the person's scratchpads: their own, everybody's, or a pot they are in.
     const moveTo = (to: string): void => {
-      drop(item.id);
-      toast(tr("Moved to {0}", placeName(to)));
-      void call(`/api/items/${item.id}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ space: to }) }).catch((err) => {
+      if (!canMoveTo(to)) return permissionError(moveDenied);
+      void call(`/api/items/${item.id}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ space: to }) }).then(() => {
+        drop(item.id);
+        toast(tr("Moved to {0}", placeName(to)));
+      }).catch((err) => {
+        if (err instanceof PageError && err.status === 403) return permissionError(message(err));
         oops(tr("Not moved: {0}", message(err)));
         void load();
       });
@@ -860,7 +976,7 @@ function card(item: Item): HTMLElement {
     move.append(icon(only === "all" ? "users" : only === "mine" ? "user" : "swap", 19));
     move.title = only ? tr("Move to {0}", placeName(only)) : tr("Move to…");
     move.setAttribute("aria-label", move.title);
-    acts.append(move);
+    acts.append(restrict(move, !can("items.move") ? noPermission["items.move"] : !places.some(canMoveTo) ? moveDenied : undefined));
     if (!only) {
       const menu = el("div", "t-menu");
       menu.id = `move-${item.id}`;
@@ -870,7 +986,7 @@ function card(item: Item): HTMLElement {
         const entry = el("button", "t-menu-item", placeName(to));
         entry.type = "button";
         entry.addEventListener("click", () => moveTo(to));
-        menu.append(entry);
+        menu.append(restrict(entry, canMoveTo(to) ? undefined : moveDenied));
       }
       move.setAttribute("popovertarget", menu.id);
       acts.append(menu);
@@ -880,7 +996,6 @@ function card(item: Item): HTMLElement {
   const bin = act("", "icon quiet", () => {
     void ask({ title: tr("Toss this pasta for good?"), body: tr("It cannot be brought back."), ok: tr("Toss"), cancel: tr("Cancel"), danger: true }).then((yes) => {
       if (!yes) return;
-      drop(item.id);
       void change(`/api/items/${item.id}`, "DELETE");
     });
   });
@@ -895,7 +1010,7 @@ function card(item: Item): HTMLElement {
   }
   bin.title = tr("Toss this pasta");
   bin.setAttribute("aria-label", tr("Delete"));
-  acts.append(bin);
+  acts.append(restrict(bin, can("items.delete") ? undefined : noPermission["items.delete"]));
 
   root.append(head, body, acts);
   root.dataset.id = item.id;
@@ -924,11 +1039,12 @@ const TWIRL =
 
 function render(): void {
   const seen = new Set<string>();
+  const rights = JSON.stringify(access);
   let before: Element | null = null;
   const all = shown();
   for (const item of all) {
     seen.add(item.id);
-    const sig = `${item.show}|${item.archived}|${item.slug}|${rawIds.has(item.id)}|${rich !== null}`;
+    const sig = `${rights}|${item.show}|${item.archived}|${item.slug}|${rawIds.has(item.id)}|${rich !== null}`;
     let have = cards.get(item.id);
     if (!have || have.sig !== sig) {
       const made = card(item);
@@ -959,6 +1075,13 @@ function render(): void {
         : search.value.trim()
           ? `<b>${tr("No matches")}</b>${tr("No pasta in the pantry has those words.")}`
           : `<b>${tr("The pantry is empty")}</b>${tr("Pasta you shelve from the pot is kept here.")}`;
+  }
+  if (!all.length && !can("items.read")) empty.hidden = true;
+  else if (!all.length && view === "pad" && (!can("items.upload") || !can("items.createText"))) {
+    const hint = can("items.createText") ? tr("Type or paste text to add it here.")
+      : can("items.upload") ? tr("Drop a file or photo here.") : tr("You can only read items in this pot.");
+    empty.innerHTML = BOWL;
+    empty.append(el("b", "", tr("Nothing in the pot")), hint);
   }
   drawFull();
 }
@@ -1031,9 +1154,8 @@ $("lang-seg").addEventListener("click", (e) => {
 });
 drawLang();
 archiveAll.addEventListener("click", () => {
-  items = [];
-  render();
-  void change(`/api/archive-all?space=${space}`, "POST");
+  archiveAll.disabled = true;
+  void change(`/api/archive-all?space=${space}`, "POST").finally(() => { archiveAll.disabled = !can("items.archive"); });
 });
 let searchTimer = 0;
 search.addEventListener("input", () => {
@@ -1041,6 +1163,10 @@ search.addEventListener("input", () => {
   searchTimer = window.setTimeout(() => void load(), 150);
 });
 $("viewer").addEventListener("click", () => ($("viewer").hidden = true));
+
+// Access may have changed in a separate administration window.
+window.addEventListener("focus", () => { if (access) void load(); });
+window.addEventListener("pageshow", (e) => { if (e.persisted) void load(); });
 
 // A phone stops the page while it is in the background: look again when it comes back.
 document.addEventListener("visibilitychange", () => {
@@ -1074,7 +1200,7 @@ if (vv) {
  * so that it can be read and copied at once; the rest follow a moment later.
  */
 function start(): void {
-  type Boot = { items: Item[]; partial: boolean; space?: string; pots?: { name: string; title: string }[]; me?: unknown; link?: string | null; dictate?: boolean };
+  type Boot = { access?: PageAccess; items: Item[]; partial: boolean; space?: string; pots?: { name: string; title: string }[]; me?: unknown; link?: string | null; dictate?: boolean };
   let boot = null as Boot | null;
   try {
     boot = JSON.parse($("boot").textContent ?? "") as Boot;
@@ -1084,6 +1210,7 @@ function start(): void {
   if (Array.isArray(boot?.pots)) pots = boot.pots;
   if (boot?.link) linkBase = boot.link;
   known = Boolean(boot?.me);
+  setAccess(boot?.access);
   if (!boot || !Array.isArray(boot.items)) return show("pad");
   const all = boot.items;
   const partial = boot.partial;

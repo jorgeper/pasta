@@ -224,6 +224,37 @@ body {
   }
 }
 
+/* Keep hover available on disabled controls and show the reason above open menus too. */
+.app [data-denied] {
+  opacity: 0.55;
+  filter: grayscale(1);
+  cursor: not-allowed;
+  pointer-events: auto;
+}
+
+.app [data-denied] * {
+  pointer-events: none;
+}
+
+#permission-tip {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  padding: var(--t-2) var(--t-3);
+  max-width: min(19rem, calc(100vw - 24px));
+  border: 1px solid var(--t-hair);
+  border-radius: var(--t-r-md);
+  color: var(--t-text);
+  background: var(--t-elevated);
+  font-size: var(--t-text-sm);
+  box-shadow: var(--t-shadow);
+  pointer-events: none;
+}
+
+#permission-error {
+  color: var(--t-text);
+}
+
 /* ---------- The paste box ---------- */
 
 /* It sits under the bar, above the newest thing, in line with the cards. */
@@ -685,6 +716,7 @@ pre.raw {
 }
 
 .drop-in {
+  max-width: min(26rem, calc(100vw - var(--t-4) * 2));
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -700,6 +732,7 @@ pre.raw {
 }
 
 .drop-in span {
+  text-align: center;
   color: var(--t-text);
 }
 
