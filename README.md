@@ -144,6 +144,9 @@ and core (port 7377) local. Windows uses this sign-in instead of proxy headers a
 `PASTA_ADMIN` and `PASTA_URL`. Data lives under `~/.pasta/state/data`. An existing Linux
 installation has its own data.
 
+To [create a pot for yourself and connect an app](docs/access/README.md#on-a-personal-windows-installation),
+open Settings → Administration → Pots. Choose your role under **Create for myself**.
+
 Use `pasta status`, `pasta stop`, `pasta start` or `pasta restart` from any directory.
 Pasta runs as your user. Start it again after a restart of Windows.
 

@@ -1,7 +1,7 @@
 # Give a connected app access to a pot
 
 **Pending release tag.** This trial pins the unreleased Space Monkey commit
-118ba252e6ca47f45aaea4f2df76024ccfe3eca9 over Git. It must be available to the installation
+7f32e837b49d42f92169ea0741e5d48555be7965 over Git. It must be available to the installation
 before installing Pasta. Do not deploy this branch. After approval
 pin the first released tag containing that code in package.json, regenerate bun.lock and
 repeat the checks. For local testing run `bun scripts/local-kit.ts <kit-worktree>` from the
@@ -24,6 +24,22 @@ Existing agent tokens retain their original reach. Only new pots created in Admi
 are available to connected apps. Membership and a role are both required. Removing the
 administrator setting after enabling stops startup to protect those pots. Restore that
 setting or roll back the code and the matching backup together.
+
+## On a personal Windows installation
+
+1. In Settings → Administration → Pots, use **Create for myself**. Enter a new name
+   such as **Demo**, choose **Text author** to read and add text, and press **Create for me**.
+   Check the name and account in the confirmation. **Viewer** allows reading only.
+2. In People, find **My access · Demo** and press **Preview my access**. You can remove
+   or restore a role up to the one chosen at creation. Removing yourself from the
+   member list permanently ends this ability. Existing pots cannot be claimed here.
+3. In Connected apps, enter the client ID and exact callback shown by the connecting
+   app, including the trailing slash. Check **List and read items**, **Add text** and
+   **Demo**. Press **Register**. Start the connection from the other app in this
+   browser and review the separate consent screen. Revoke it here at any time.
+
+Windows stores the initial role in `pot_creators` alongside the membership.
+The browser never receives the local owner's credential.
 
 ## In the browser
 

@@ -65,6 +65,28 @@ export function permissions(pasta:Pasta,admin:string):Permissions {
   };
 }
 
+// On a personal installation the administrator can deliberately join a new pot.
+// Save the highest role they chose, tied to that exact membership, never to its name alone.
+export function enablePersonalPots(spec: Permissions) {
+  const manage=spec.manage!;
+  const roles=["Viewer","Text author"];
+  manage.creator={
+    roles,
+    create(db,title,login,role){
+      const id=kebab(title);
+      if(db.query("SELECT 1 FROM pots WHERE name=?").get(id))
+        throw new RpcError("taken","That pot already exists. Choose a different name.");
+      manage.run(db,title,[login]);
+      db.run("INSERT INTO pot_creators (pot,login,role) VALUES (?,?,?)",[id,login,role]);
+      return id;
+    },
+    rolesFor(db,id,login){
+      const row=db.query<{role:string},[string,string]>("SELECT role FROM pot_creators WHERE pot=? AND login=?").get(id,login);
+      return row?.role==="Text author"?roles:row?.role==="Viewer"?["Viewer"]:[];
+    }
+  };
+}
+
 export function forget(db:Ctx["db"],id:string,person?:string) {
   if(!db.query("SELECT 1 FROM sqlite_master WHERE name='managed_pots'").get()) return;
   db.run("DELETE FROM sm_assign WHERE resource=? AND (? IS NULL OR subject=?)",[id,person??null,"person:"+person]);

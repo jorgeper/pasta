@@ -21,7 +21,7 @@
     "highlight.js": "^11.12.0",
     "marked": "^18.3.0",
     "saywhat": "github:jorgeper/saywhat#v0.2.0",
-    "spacemonkey": "git+https://github.com:443/jorgeper/spacemonkey.git#118ba252e6ca47f45aaea4f2df76024ccfe3eca9",
+    "spacemonkey": "git+https://github.com:443/jorgeper/spacemonkey.git#7f32e837b49d42f92169ea0741e5d48555be7965",
     "tofu": "github:jorgeper/tofu#v0.12.0",
     "zod": "^4"
   }

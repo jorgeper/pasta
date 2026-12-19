@@ -6,6 +6,7 @@ What changed for the people who use pasta, newest first.
 
 ### Added
 
+- In Windows Administration you can create a pot for yourself, choose Viewer or Text author, and manage that access in People.
 - On Windows you can start Pasta in the background, sign in from PowerShell, try a branch and restore the previous version with its data.
 - Administrators can create pots, grant roles and register connected apps in Settings. Members can approve text access to one pot and an administrator can revoke it immediately. Access and duplicate protection survive a service restart.
 

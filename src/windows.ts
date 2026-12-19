@@ -5,6 +5,7 @@ import { closeSync, existsSync, openSync, readFileSync, rmSync, writeFileSync } 
 import { userInfo } from "node:os";
 import { join, resolve } from "node:path";
 import { type AppDef, CliError, ensureHome, ensureToken, homeDir, paths, start } from "spacemonkey";
+import { enablePersonalPots } from "./access.ts";
 
 const home = resolve(homeDir("pasta"));
 const files = paths(home, "pasta");
@@ -203,6 +204,7 @@ export function configure(def: AppDef) {
   if (![port, pagePort].every((n) => Number.isInteger(n) && n > 0 && n <= 65535) || port === pagePort)
     throw new CliError("Choose two different valid ports.");
   def.permissions!.provider = "Windows local account";
+  enablePersonalPots(def.permissions!);
   def.commands = {
     setup: {
       about: "Prepare the Windows account's Pasta home.",

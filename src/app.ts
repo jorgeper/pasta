@@ -383,6 +383,12 @@ export function pastaDef(settings: Settings): AppDef {
       else if(core.db.query("SELECT 1 FROM sqlite_master WHERE name='managed_pots'").get()) {
         throw Error("Restore the trusted PASTA_ADMIN before opening managed pots.");
       }
+      if(core.def.permissions?.manage?.creator) core.db.exec(`
+        CREATE TABLE IF NOT EXISTS pot_creators(
+          pot TEXT PRIMARY KEY, login TEXT NOT NULL, role TEXT NOT NULL,
+          FOREIGN KEY (pot,login) REFERENCES pot_people(pot,login) ON DELETE CASCADE
+        );
+      `);
       site = await buildSite();
     },
   };

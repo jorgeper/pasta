@@ -4,6 +4,48 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { type Caller, open } from "spacemonkey";
 import { pastaDef } from "../src/app.ts";
+import { enablePersonalPots } from "../src/access.ts";
+
+test("personal pots bind the chosen role to a new pot and its original membership",async()=>{
+  const home=mkdtempSync(join(tmpdir(),"personal-pot-"));
+  const def=pastaDef({dataDir:home,admin:"root"});
+  const c:Caller={kind:"person",person:{id:"root",role:"member"}};
+  let app=await open(def,home);
+  const change=(request:object)=>app.core.callNow(c,"admin.change",{request:JSON.stringify(request)});
+  const create={op:"createForMe",name:"Demo",role:"Text author"};
+  const add={op:"assign",name:"Text author",subject:"root",resources:["demo"]};
+  try {
+    expect(()=>change(create)).toThrow();
+    change({op:"resource",name:"Private",members:["other"]});
+    app.stop();
+    enablePersonalPots(def.permissions!);
+    app=await open(def,home);
+    expect(()=>change({...create,name:"PrIvate!"})).toThrow();
+    expect(()=>change({op:"resource",name:"private",members:["root"]})).toThrow();
+    expect(()=>change({...add,resources:["private"]})).toThrow();
+    expect(app.core.allowed(c,"items.read","private")).toBe(false);
+    change({...create,name:"Read only",role:"Viewer"});
+    expect(()=>change({...add,resources:["read-only"]})).toThrow();
+    expect(app.core.allowed(c,"items.read","read-only")).toBe(true);
+    expect(app.core.allowed(c,"items.createText","read-only")).toBe(false);
+    change(create);
+    expect(()=>change(create)).toThrow();
+    expect(app.core.allowed(c,"items.createText","demo")).toBe(true);
+    expect(app.core.allowed(c,"items.delete","demo")).toBe(false);
+    change({op:"role",name:"Custom",actions:["items.delete"]});
+    expect(()=>change({...add,name:"Custom"})).toThrow();
+    app.stop();
+    app=await open(def,home);
+    change({...add,op:"remove"});
+    expect(app.core.allowed(c,"items.read","demo")).toBe(false);
+    change(add);
+    expect(app.core.allowed(c,"items.read","demo")).toBe(true);
+    change({op:"resource",name:"demo",members:["other"]});
+    app.core.callNow({kind:"owner"},"admin.change",{request:JSON.stringify({op:"resource",name:"demo",members:["root"]})});
+    expect(()=>change(add)).toThrow();
+    expect(app.core.allowed(c,"items.read","demo")).toBe(false);
+  } finally {app.stop();rmSync(home,{recursive:true,force:true});}
+});
 
 test("roles on managed pots cover page, individual IDs, uploads, bulk operations, retries and restart",async()=>{
   const home=mkdtempSync(join(tmpdir(),"pot-access-"));
