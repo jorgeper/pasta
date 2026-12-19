@@ -4,6 +4,10 @@ What changed for the people who use pasta, newest first.
 
 ## Unreleased
 
+### Fixed
+
+- When a connection fails, Pasta explains how to check the app’s registration or restart an expired approval.
+
 ### Added
 
 - Unavailable actions are greyed out. Hover or tap for the reason, and see a message when you drop or paste something your role does not allow.

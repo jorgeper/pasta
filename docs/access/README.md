@@ -1,7 +1,7 @@
 # Give a connected app access to a pot
 
 **Pending release tag.** This trial pins the unreleased Space Monkey commit
-7f32e837b49d42f92169ea0741e5d48555be7965 over Git. It must be available to the installation
+6f7d678dbb0fd6a0d8e957479695b3001b466bd2 over Git. It must be available to the installation
 before installing Pasta. Do not deploy this branch. After approval
 pin the first released tag containing that code in package.json, regenerate bun.lock and
 repeat the checks. For local testing run `bun scripts/local-kit.ts <kit-worktree>` from the
@@ -37,6 +37,11 @@ setting or roll back the code and the matching backup together.
    app, including the trailing slash. Check **List and read items**, **Add text** and
    **Demo**. Press **Register**. Start the connection from the other app in this
    browser and review the separate consent screen. Revoke it here at any time.
+
+If a connection fails, follow the explanation in the browser. **Open Connected apps**
+takes an administrator to the registration list. Check an existing entry before adding
+one. After correcting the registration or if an approval expired, start a new
+connection from the other app.
 
 Windows stores the initial role in `pot_creators` alongside the membership.
 The browser never receives the local owner's credential.

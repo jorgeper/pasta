@@ -40,6 +40,18 @@ test.skipIf(process.platform !== "win32")(
       expect((await sign(page)).status).toBe(401);
       const who = (await (await me({ cookie })).json()) as { login: string };
       expect(who.login).toBe(userInfo().username.toLowerCase());
+      const query = new URLSearchParams({
+        response_type: "code", client_id: "example", redirect_uri: "https://example.org/",
+        scope: "items.read", resource: page + "/mcp", state: "private-value",
+        code_challenge: "x".repeat(43), code_challenge_method: "S256",
+      });
+      const denied = await fetch(page + "/authorize?" + query, { headers: { cookie, accept: "text/html" } });
+      expect(denied.status).toBe(400);
+      const feedback = await denied.text();
+      expect(feedback).toContain("isn't registered");
+      expect(feedback).toContain('href="./admin#connected-apps"');
+      expect(feedback).not.toContain("private-value");
+      expect(feedback).not.toContain("example.org");
       run("restart");
       expect((await me({ cookie })).status).toBe(401);
     } finally {
