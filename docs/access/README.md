@@ -18,10 +18,11 @@ the real login. Keep both listeners on loopback. Only the page may be proxied. U
 except for a local 127.0.0.1 trial. Recover access by replacing the administrator login and
 restarting. No visitor claims the site. Never enable a test identity provider on a live site.
 
-Back up first. Enabling creates six kit tables plus managed_pots and text_requests. Existing
-pots retain membership-based access and stay local, as do Mine, Everyone and existing links.
-Existing agent tokens retain their original reach. Only new pots created in Administration
-are available to connected apps. Membership and a role are both required. Removing the
+Back up first. Enabling creates six kit tables plus managed_pots and text_requests. Paste sends
+also add a store migration for retry receipts (`paste_requests`), even without Administration.
+Existing named pots retain membership-based access and stay local, as do existing links.
+Existing agent tokens retain their original reach. For connected apps, named pots must be
+created in Administration. Membership and a role are both required. Removing the
 administrator setting after enabling stops startup to protect those pots. Restore that
 setting or roll back the code and the matching backup together.
 
@@ -74,6 +75,40 @@ text_read({pot,id?}) returning id and text, latest by default. Request items.cre
 for text_add({pot,text,request}) returning id. Use the same UUID request on retries.
 Only active text up to 32,768 UTF-16 units can be read or created through these text tools.
 The local stdio tools remain separate.
+
+## Interactive pastes
+
+Use an MCP Apps build of Space Monkey and a host that confirms writes, such as daemon.
+The current pin predates views; for local checks use the kit worktree as described above.
+
+1. Pick one pot: `mine` (the approving person's private scratchpad), `all` (Everyone), or a
+   managed pot's name, such as `demo`. Mine and Everyone are built in; **do not** create or
+   edit them in Pots. Neither gives a connected app access by default.
+2. In **Administration → People**, assign **Viewer** to the login for reading, **Text author**
+   for reading and adding, or a custom role for adding alone. On Windows, use **My access**
+   for Mine or Everyone and press **Add Viewer** or **Add Text author**. For a managed pot,
+   make the person a member first. Old local pots and agent tokens cannot opt into Mine.
+3. In **Connected apps**, register the client's ID, exact callback, requested actions and
+   intended pot. Start the connection from the app. The person reviews and approves actions
+   on **one pot**. Even if more are registered, the selector only shows the approved pot.
+   Revoke the grant there to end the connection. Removing a role stops the affected actions
+   immediately; it does not revoke a previously approved grant.
+
+The original `text_*` tools and these tools share the same pot boundary. For a local agent the
+only choice is `all`; for OAuth an omitted pot means the approved pot. An explicit `mine` never
+falls back to Everyone. Only active text up to 32,768 UTF-16 units is shown, not uploads or the pantry.
+
+| Tool | Action | Result |
+| --- | --- | --- |
+| `paste_browse({pot?, q?, id?, limit?})` | `items.read` | Recent text summaries (12 by default, 1–50), optionally searched by text or name, and one selected text, newest by default. |
+| `paste_draft({pot?, text, name?})` | `items.createText` | An editable draft, not a write. |
+| `paste_send({pot, text, name?, request})` | `items.createText` | Saves a paste and returns its pot and ID. Retry the same submission with the same UUID. |
+
+The first two tools return `pot` and `pots` (permitted IDs and titles) with their data. Views are
+served as `ui://pasta/browse` and `ui://pasta/composer`; no token or private data goes in the HTML.
+The host must confirm the exact send separately. App-only visibility is a display hint, not an
+authorization check: a client with Add text can already write with `text_add`. Grant read alone
+if the client must not write. Copy, download and question previews depend on host support.
 
 ## Optional CLI appendix
 

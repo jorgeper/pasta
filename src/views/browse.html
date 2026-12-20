@@ -1,0 +1,34 @@
+<div class="row">
+  <h1>Browse pastes</h1>
+  <label class="t-field"><span class="t-label">Pot</span><select class="t-select" id="pot"></select></label>
+</div>
+<form id="search" class="search">
+  <input class="t-input" type="search" id="q" aria-label="Search text or filename" placeholder="Text or filename" maxlength="200">
+  <button class="t-btn" type="submit">Search</button>
+</form>
+<div class="split">
+  <section>
+    <div class="row">
+      <h2 id="results">Recent</h2>
+      <button class="t-btn small" id="latest">Newest</button>
+    </div>
+    <div class="t-list" id="items"></div>
+    <button class="t-btn small quiet" id="more" hidden>Show more</button>
+  </section>
+  <section id="detail" hidden>
+    <div class="row">
+      <h2 id="title"></h2>
+      <div class="t-seg small">
+        <button id="preview" aria-pressed="true">Preview</button>
+        <button id="raw" aria-pressed="false">Raw</button>
+      </div>
+    </div>
+    <div class="t-hint" id="info"></div>
+    <article id="body" tabindex="0"></article>
+    <div class="t-cluster">
+      <button class="t-btn small primary" id="copy">Copy</button>
+      <button class="t-btn small" id="download">Download</button>
+      <button class="t-btn small" id="ask">Ask about this</button>
+    </div>
+  </section>
+</div>

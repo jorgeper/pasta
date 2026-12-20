@@ -11,6 +11,7 @@ import { basename, dirname, isAbsolute, join } from "node:path";
 import { type Caller, type Ctx, method, RpcError, type Table } from "spacemonkey";
 import { z } from "zod";
 import type { Saywhat } from "./dictate.ts";
+import { pasteTools } from "./paste-tools.ts";
 import { COMMON, Item, Pot, potOf, potOwner, SLUG_MAX, Store } from "./store.ts";
 
 /** Text larger than this is kept as a file: it is offered for download instead of being drawn in the page. */
@@ -264,6 +265,7 @@ export function methods(pasta: Pasta): Table {
   };
 
   const table:Table = {
+    ...pasteTools(pasta),
     versions: method({
       about: "The versions of pasta and of tofu and spacemonkey, which it is built on.",
       who: ["member", "guest", "agent"],

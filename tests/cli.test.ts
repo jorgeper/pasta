@@ -185,7 +185,7 @@ test("a pot is made by the owner, and only the people in it see it", async () =>
   expect(out.at(-1)).toBe("No pots yet.");
 });
 
-test("an agent's tools are add, list, get and raw, on Everyone's scratchpad and nobody's own", async () => {
+test("an agent's tools and interactive views reach Everyone's scratchpad and nobody's own", async () => {
   expect(await pasta("token", "create", "helper")).toBe(0);
   const token = out.at(-1)!;
   let n = 0;
@@ -203,8 +203,10 @@ test("an agent's tools are add, list, get and raw, on Everyone's scratchpad and 
   };
 
   const tools = (await mcp("tools/list")).result.tools as { name: string; annotations: { readOnlyHint: boolean } }[];
-  expect(tools.map((t) => t.name).sort()).toEqual(["add", "get", "list", "me", "raw", "status", "versions"]);
-  expect(Object.fromEntries(tools.map((t) => [t.name, t.annotations.readOnlyHint]))).toMatchObject({ add: false, list: true, get: true, raw: true });
+  expect(tools.map((t) => t.name).sort()).toEqual(["add", "get", "list", "me", "paste_browse", "paste_draft", "paste_send", "raw", "status", "versions"]);
+  expect(Object.fromEntries(tools.map((t) => [t.name, t.annotations.readOnlyHint]))).toMatchObject({
+    add: false, list: true, get: true, raw: true, paste_browse: true, paste_draft: true, paste_send: false,
+  });
 
   // What an agent adds is on Everyone's scratchpad, and every open page is told.
   const stream = await page("/api/events");
@@ -241,6 +243,30 @@ test("an agent's tools are add, list, get and raw, on Everyone's scratchpad and 
   expect(await rpc("delete", { id: made.id })).toMatchObject({ ok: false, error: { code: "forbidden" } });
   expect(await rpc("put", { path: "/etc/hostname" })).toMatchObject({ ok: false, error: { code: "forbidden" } });
   expect(await texts(null)).toEqual(["from the agent"]);
+
+  const browse = async (args: object = {}) => (await mcp("tools/call", { name: "paste_browse", arguments: args })).result;
+  expect((await browse()).structuredContent).toMatchObject({
+    pot: "all", pots: [{ id: "all", title: "Everyone" }], selected: { id: made.id, text: "from the agent" },
+  });
+  expect((await browse({ id: secret })).isError).toBe(true);
+  const draft = { pot: "all", text: "# Draft", name: "notes.md" };
+  const send = { ...draft, request: crypto.randomUUID() };
+  for (const pot of ["mine", "agents-out"]) {
+    expect((await browse({ pot })).isError).toBe(true);
+    expect((await tool("paste_draft", { ...draft, pot })).isError).toBe(true);
+    expect((await tool("paste_send", { ...send, pot })).isError).toBe(true);
+  }
+  expect((await tool("paste_draft", draft)).isError).toBe(false);
+  expect(await texts(null)).toEqual(["from the agent"]);
+  const sent = await tool("paste_send", send);
+  expect(sent.isError).toBe(false);
+  expect(await tool("paste_send", send)).toEqual(sent);
+  expect((await tool("paste_send", { ...send, text: "changed" })).isError).toBe(true);
+  expect(await texts(null)).toEqual(["# Draft", "from the agent"]);
+  expect((await browse({ limit: 1 })).structuredContent.items).toHaveLength(1);
+  expect((await browse({ q: "NOTES" })).structuredContent.selected).toMatchObject({ text: draft.text, name: draft.name });
+  expect((await browse({ q: "agent" })).structuredContent.selected.id).toBe(made.id);
+  expect((await browse({ q: "%" })).structuredContent.selected).toBeNull();
 
   // Revoked, the token is nothing.
   await pasta("token", "revoke", "helper");

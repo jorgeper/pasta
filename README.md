@@ -100,8 +100,8 @@ pasta pot delete ana-me                            # only when it is empty, or w
 
 ### For agents: MCP tools
 
-An agent gets four tools, `add`, `list`, `get` and `raw`, in the Everyone pot only. It cannot see a person's
-Mine pot or any other pot, and cannot shelve, toss, move or share anything.
+An agent token gets `add`, `list`, `get`, `raw` and the paste tools below, in the Everyone pot only.
+It cannot see a person's Mine pot or any other pot, and cannot shelve, toss, move or share anything.
 
 ```sh
 pasta token create helper          # prints an access token, once
@@ -111,6 +111,18 @@ pasta token create helper          # prints an access token, once
 - Over HTTP, on the same machine: `POST http://127.0.0.1:7277/mcp` with `Authorization: Bearer <token>`.
 
 `pasta token list` and `pasta token revoke helper` are the rest of it.
+
+### Interactive paste tools
+
+With an MCP Apps host, `paste_browse` opens the newest active text. Search by words or filename, select
+another paste, switch between Preview and Raw, copy or download it, or prepare a question in chat.
+`paste_draft` opens an editable draft with a pot and optional filename. Nothing is saved by either view.
+**Request approval** asks the host to confirm `paste_send` separately. Without a view, the tools still
+return text. The views bundle tofu locally and talk only to the host, not to the standalone page.
+
+To connect a chat app to Mine, Everyone or a managed pot, [grant one pot through Administration](docs/access/README.md#interactive-pastes).
+An existing local agent token remains limited to Everyone. This branch needs the MCP Apps changes in
+Space Monkey for interactive results; the pinned release does not yet serve views.
 
 ### iPhone shortcuts
 

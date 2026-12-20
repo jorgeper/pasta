@@ -373,7 +373,10 @@ export function pastaDef(settings: Settings): AppDef {
     pagePort: 7278,
     env: { port: "PASTA_CORE_PORT", pagePort: "PASTA_PORT" },
     store: join(settings.dataDir, "pasta.db"),
-    migrations: [tables, pots],
+    migrations: [tables, pots, `CREATE TABLE paste_requests (
+      actor TEXT NOT NULL, request TEXT NOT NULL, digest TEXT NOT NULL, id TEXT NOT NULL,
+      PRIMARY KEY(actor, request)
+    ) STRICT`],
     maxBody: pasta.maxBytes,
     permissions:settings.admin?permissions(pasta,settings.admin):undefined,
     methods: methods(pasta),

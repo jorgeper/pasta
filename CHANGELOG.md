@@ -4,6 +4,10 @@ What changed for the people who use pasta, newest first.
 
 ## Unreleased
 
+### Added
+
+- In a chat that supports MCP Apps, browse and search pastes or edit a draft before approving it. You can give a connected app access to your own Mine pot or Everyone, one pot at a time.
+
 ## 0.7.0-rc.3 - 2026-12-19
 
 ### Fixed

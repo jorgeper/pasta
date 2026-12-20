@@ -1,0 +1,14 @@
+<div class="row">
+  <h1>New paste</h1>
+  <label class="t-field"><span class="t-label">Destination pot</span><select class="t-select" id="pot"></select></label>
+</div>
+<label class="t-field"><span class="t-label">Text</span>
+  <textarea class="t-textarea" id="text" rows="7" maxlength="32768" placeholder="What would you like to paste?"></textarea>
+</label>
+<label class="t-field"><span class="t-label">Filename (optional)</span>
+  <input class="t-input" id="name" maxlength="200" placeholder="notes.md" autocomplete="off">
+</label>
+<div class="row">
+  <span class="t-hint" id="hint">Nothing is saved until you approve.</span>
+  <button class="t-btn primary" id="send" disabled>Request approval</button>
+</div>

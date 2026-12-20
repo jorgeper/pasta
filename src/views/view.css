@@ -1,0 +1,35 @@
+@import "tofu/tofu.css";
+
+body { min-height: 0; }
+main { padding: var(--t-3); overflow-wrap: anywhere; }
+fieldset, section, .split { display: grid; gap: var(--t-3); min-width: 0; align-content: start; }
+fieldset { border: 0; padding: 0; margin: 0; }
+section { gap: var(--t-2); }
+.row, .search { display: flex; align-items: center; gap: var(--t-2); }
+.row { flex-wrap: wrap; justify-content: space-between; }
+.search input { min-width: 0; }
+.row .t-field { flex: 1; max-width: 55%; }
+.row > .t-hint { flex: 1 1 12rem; }
+.row > h1, .row > h2 { margin: 0; font: var(--t-title-weight) var(--t-text-lg)/1.2 var(--t-font-title); }
+.row > h2 { font-size: var(--t-text-base); }
+.t-select { max-width: 100%; }
+#status:not(:empty) { padding-top: var(--t-2); }
+.error { color: var(--t-danger); }
+.t-item[aria-current="true"] { background: var(--t-accent-soft); }
+#items { overflow: auto; max-height: 10rem; font-size: var(--t-text-md); }
+#items:not(:has(button)) { padding: var(--t-3); }
+#body { max-height: 18rem; overflow: auto; padding: var(--t-3); background: var(--t-surface-2); border-radius: var(--t-r-md); white-space: pre-wrap; }
+#body.markdown { white-space: normal; }
+#body.mono { font: var(--t-text-sm)/1.5 var(--t-mono); }
+#body > :first-child { margin-top: 0; }
+#body > :last-child { margin-bottom: 0; }
+#body h1 { font-size: var(--t-text-xl); }
+#body h2 { font-size: var(--t-text-lg); }
+#body blockquote { margin-inline: var(--t-3); color: var(--t-muted); }
+#body :is(th, td) { padding: var(--t-1); border-bottom: 1px solid var(--t-hair); }
+:root[data-density="compact"] main { padding: var(--t-2); }
+:root[data-density="compact"] fieldset { gap: var(--t-2); }
+@media (min-width: 600px) {
+  .split { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }
+  #items { max-height: 21rem; }
+}
