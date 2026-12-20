@@ -82,9 +82,13 @@ function render(next: Browse) {
   list.scrollTop = current ? current.offsetTop - list.offsetTop : 0;
 }
 
-byId("search").onsubmit = event => {
-  event.preventDefault();
-  void load({ q: q.value });
+const search = () => load({ q: q.value });
+byId("search").onclick = search;
+q.onkeydown = event => {
+  if (event.key === "Enter" && !event.isComposing) {
+    event.preventDefault();
+    void search();
+  }
 };
 pot.onchange = () => load({ q: q.value });
 byId("latest").onclick = () => load({});
@@ -93,19 +97,20 @@ byId("preview").onclick = () => show(false);
 byId("raw").onclick = () => show(true);
 byId("copy").onclick = () => wait("Copying…", async () => {
   const text = data.selected!.text;
-  try {
-    await navigator.clipboard.writeText(text);
-    status("Copied.");
-  } catch {
+  if (window.origin !== "null" && navigator.clipboard) {
     try {
-      const result = await request("ui/copy-text", { text });
-      if (result?.isError) throw new Error("Copy unavailable.");
-      status("Use the host’s Copy button.");
-    } catch {
-      show(true);
-      window.getSelection()?.selectAllChildren(body);
-      status("Text selected. Use Copy on your device.");
-    }
+      await navigator.clipboard.writeText(text);
+      return status("Copied.");
+    } catch { /* Let the host offer Copy instead. */ }
+  }
+  try {
+    const result = await request("ui/copy-text", { text });
+    if (result?.isError) throw new Error("Copy unavailable.");
+    status("Use the host’s Copy button.");
+  } catch {
+    show(true);
+    window.getSelection()?.selectAllChildren(body);
+    status("Text selected. Use Copy on your device.");
   }
 });
 byId("download").onclick = () => wait("Preparing download…", async () => {
