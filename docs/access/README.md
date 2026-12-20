@@ -1,7 +1,8 @@
 # Give a connected app access to a pot
 
-Pasta uses [Space Monkey v0.6.0](https://github.com/jorgeper/spacemonkey/tree/v0.6.0).
-Run `bun install --frozen-lockfile` to install the pinned version.
+Pasta uses [Space Monkey v0.8.0](https://github.com/jorgeper/spacemonkey/tree/v0.8.0).
+Run `bun install --frozen-lockfile` to install the pinned version and apply the bundled MCP Apps
+and Connected apps patch. Remove the patch when upgrading to a tag that includes both changes.
 
 To test changes to Space Monkey locally, run `bun scripts/local-kit.ts <kit-worktree>`
 from the committed Pasta checkout. It verifies the library in a scratch copy and prints
@@ -78,8 +79,7 @@ The local stdio tools remain separate.
 
 ## Interactive pastes
 
-Use an MCP Apps build of Space Monkey and a host that confirms writes, such as daemon.
-The current pin predates views; for local checks use the kit worktree as described above.
+Use a host that supports MCP Apps and confirms writes, such as daemon.
 
 1. Pick one pot: `mine` (the approving person's private scratchpad), `all` (Everyone), or a
    managed pot's name, such as `demo`. Mine and Everyone are built in; **do not** create or

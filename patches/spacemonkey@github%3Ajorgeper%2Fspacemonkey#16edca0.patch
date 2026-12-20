@@ -1,0 +1,383 @@
+diff --git a/src/admin.ts b/src/admin.ts
+index 06167394137e212ee1a2060e4096fe5d51abf0bd..8c0dc937613c5df7077974ed990b1e88ac1042d3 100644
+--- a/src/admin.ts
++++ b/src/admin.ts
+@@ -6,7 +6,7 @@ import { RpcError } from "./errors.ts";
+ 
+ const text=z.string().trim().min(1).max(160).regex(/^[^\p{C}]+$/u);
+ const change=z.object({
+-  op:z.enum(["createForMe","resource","role","retire","assign","remove","client","revoke","preview"]),
++  op:z.enum(["createForMe","resource","role","retire","assign","remove","client","editClient","revoke","preview"]),
+   name:text, role:text.optional(), actions:z.array(text).default([]), resources:z.array(text).default([]),
+   members:z.array(text).default([]), subject:text.optional(), redirect:z.string().url().optional()
+ });
+@@ -99,14 +99,28 @@ function apply(a:Access,c:Caller,input:string) {
+       for(const id of resources) db.run(op==="assign"?"INSERT OR IGNORE INTO sm_assign VALUES (?,?,?)":
+         "DELETE FROM sm_assign WHERE subject=? AND role=? AND resource=?",[who,name,id]);
+       break;
+-    case "client": {
++    case "client":
++    case "editClient": {
+       if(!redirect||!resources.length||!actions.length||!/^[\w.-]+$/.test(name)) invalid();
+       const url=new URL(redirect);
+       if(url.href!==redirect||url.hash||url.search||url.username||url.password||
+         !(url.protocol==="https:"||url.protocol==="http:"&&url.hostname==="127.0.0.1")) invalid();
+       if(actions.some(x=>!Object.values(a.core.table).some(m=>m.remote&&m.permissions?.some(b=>b.action===x)))) invalid();
+-      if(db.query("SELECT 1 FROM sm_clients WHERE id=? OR redirect=?").get(name,redirect)) invalid();
+-      db.run("INSERT INTO sm_clients VALUES (?,?,?)",[name,redirect,JSON.stringify({actions,resources})]);
++      const saved=db.query<{redirect:string;limits:string},[string]>("SELECT redirect,limits FROM sm_clients WHERE id=?").get(name);
++      if(db.query("SELECT 1 FROM sm_clients WHERE redirect=? AND id<>?").get(redirect,name))
++        throw new RpcError("invalid","Another client already uses this callback.");
++      const limits=JSON.stringify({actions,resources});
++      if(op==="client") {
++        if(saved) throw new RpcError("invalid","This client is already registered. Choose Edit to change it.");
++        db.run("INSERT INTO sm_clients VALUES (?,?,?)",[name,redirect,limits]);
++      } else {
++        if(!saved) invalid();
++        if(saved.redirect===redirect && saved.limits===limits) return {ok:true};
++        // A pending consent or code must not survive a change to its registration.
++        db.run("DELETE FROM sm_credentials WHERE json_extract(payload,'$.client')=?",[name]);
++        db.run("UPDATE sm_grants SET revoked=1 WHERE client=?",[name]);
++        db.run("UPDATE sm_clients SET redirect=?,limits=? WHERE id=?",[redirect,limits,name]);
++      }
+       break;
+     }
+     case "revoke": db.run("UPDATE sm_grants SET revoked=1 WHERE id=?",[name]);break;
+diff --git a/src/cli.ts b/src/cli.ts
+index 6714b18f7b85f5127983f86e2c6246920ea59873..6e54f4921d5d23c4212405922897092cc84ddcff 100644
+--- a/src/cli.ts
++++ b/src/cli.ts
+@@ -1,4 +1,4 @@
+-import { call, CliError, events, mcpTokenName, type Target, usageError, where } from "./client.ts";
++import { call, CliError, events, mcpMessage, mcpTokenName, type Target, usageError, where } from "./client.ts";
+ import { type AppDef, checkDef, describe } from "./core.ts";
+ import { ensureHome, ensureToken, homeDir, paths } from "./home.ts";
+ import { inert, safeJson } from "./inert.ts";
+@@ -192,11 +192,17 @@ export async function run(def: AppDef, args: readonly string[], given: Io, targe
+       if (!token) throw new CliError(`Give the access token in ${mcpTokenName(def.name)}. Make one with \`${def.name} token create <name>\`.`, "token");
+       const at = { ...target, home, token };
+       where(def, at);
+-      await serveStdio(process.stdin, (message) => process.stdout.write(`${JSON.stringify(message)}\n`), {
++      const tools = toolsOf(table);
++      const write = (message: object) => process.stdout.write(`${JSON.stringify(message)}\n`);
++      if (tools.some((t) => t.ui)) {
++        await serveStdio(process.stdin, write, { forward: (line) => mcpMessage(def, line, at) });
++        return 0;
++      }
++      await serveStdio(process.stdin, write, {
+         name: def.name,
+         version: def.version,
+         instructions: def.instructions ?? def.about,
+-        tools: toolsOf(table),
++        tools,
+         call: (method, params) =>
+           call(def, method, params, at).then(
+             (result) => ({ ok: true as const, result }),
+diff --git a/src/client.ts b/src/client.ts
+index d7079ea24f7bb0160ef4cbbeef2fcb68e50a9aa9..461b9ce5bda3e45fb756cc9e9d65065b507ff743 100644
+--- a/src/client.ts
++++ b/src/client.ts
+@@ -39,19 +39,14 @@ export function where(app: App, target: Target = {}): { port: number; token: str
+   return { port: target.port ?? ports(app.name, loadConfig(home).values, app).core, token };
+ }
+ 
+-/**
+- * Calls `method` on the app's core over `POST /rpc` on this machine. A refusal from the core is a `CliError`
+- * with its sentence and code; a core that is not there is "not_running". The token is never put in an error.
+- */
+-export async function call<T>(app: App, method: string, params: object = {}, target: Target = {}): Promise<T> {
+-  if (target.page !== undefined) return pageCall<T>(app, target.page, method, params);
++async function postCore(app: App, path: "/rpc" | "/mcp", body: string, target: Target): Promise<unknown> {
+   const { port, token } = where(app, target);
+   let res: Response;
+   try {
+-    res = await fetch(`http://127.0.0.1:${port}/rpc`, {
++    res = await fetch(`http://127.0.0.1:${port}${path}`, {
+       method: "POST",
+       headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+-      body: JSON.stringify({ method, params }),
++      body,
+       signal: AbortSignal.timeout(CALL_TIMEOUT_MS),
+     });
+   } catch (e) {
+@@ -59,12 +54,25 @@ export async function call<T>(app: App, method: string, params: object = {}, tar
+     throw new CliError(`${app.name} is not running. Start it with \`${app.name} serve\`.`, "not_running");
+   }
+   if (res.status === 401) throw new CliError(`Whatever answers on port ${port} did not accept the token. Is it another app's core?`, "token");
+-  let reply: Reply;
++  if (path === "/mcp" && res.status === 202) return null;
+   try {
+-    reply = (await res.json()) as Reply;
++    return await res.json();
+   } catch {
+     throw new CliError(`Whatever answers on port ${port} is not ${app.name}'s core (HTTP ${res.status}).`, "not_core");
+   }
++}
++
++/** Forward a stdio message to the core so that discovery and resource reads check the token too. */
++export const mcpMessage = (app: App, body: string, target: Target) =>
++  postCore(app, "/mcp", body, target) as Promise<object | null>;
++
++/**
++ * Calls `method` on the app's core over `POST /rpc` on this machine. A refusal from the core is a `CliError`
++ * with its sentence and code; a core that is not there is "not_running". The token is never put in an error.
++ */
++export async function call<T>(app: App, method: string, params: object = {}, target: Target = {}): Promise<T> {
++  if (target.page !== undefined) return pageCall<T>(app, target.page, method, params);
++  const reply = await postCore(app, "/rpc", JSON.stringify({ method, params }), target) as Reply;
+   if (!reply.ok) throw new CliError(reply.error.message, reply.error.code);
+   return reply.result as T;
+ }
+diff --git a/src/mcp.ts b/src/mcp.ts
+index 22c33c2008434732acc6bd67c6cbc90b24e177b8..129e2db4af11234984c2f8c5d96b8288fe02a458 100644
+--- a/src/mcp.ts
++++ b/src/mcp.ts
+@@ -1,14 +1,26 @@
+ import { createInterface } from "node:readline";
+-import { agentMethods, inputSchema, type Table, toolName } from "./methods.ts";
++import { agentMethods, inputSchema, type Method, type Table, toolName } from "./methods.ts";
+ 
+-/** One MCP tool: a method agents may call, under a name MCP allows (`album.create` is `album_create`, unless the method names its `tool`). */
+-export type Tool = { name: string; method: string; description: string; inputSchema: object; changes: boolean };
++/** A method under a name MCP allows (`album.create` is `album_create`, unless the method names its `tool`). */
++export type Tool = {
++  name: string;
++  method: string;
++  description: string;
++  inputSchema: object;
++  changes: boolean;
++  ui?: Method["ui"];
++};
++
++export const toolOf = ([method, m]: [string, Method]): Tool => ({
++  name: toolName(method, m), method, description: m.about, inputSchema: inputSchema(m), changes: m.changes === true, ui: m.ui,
++});
+ 
+ /** The tools of a table: one for each method whose `who` has "agent", and no other. */
+-export const toolsOf = (table: Table): Tool[] =>
+-  agentMethods(table).map(([name, m]) => ({ name: toolName(name, m), method: name, description: m.about, inputSchema: inputSchema(m), changes: m.changes === true }));
++export const toolsOf = (table: Table): Tool[] => agentMethods(table).map(toolOf);
+ 
+ const PROTOCOLS = ["2025-06-18", "2025-03-26", "2024-11-05"];
++const UI = "io.modelcontextprotocol/ui";
++const HTML = "text/html;profile=mcp-app";
+ 
+ type Request = { jsonrpc?: unknown; id?: unknown; method?: unknown; params?: unknown };
+ type Answer = { result: unknown } | { error: { code: number; message: string } };
+@@ -20,17 +32,26 @@ export type Server = { name: string; version?: string; instructions?: string; to
+ 
+ const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+ 
++function supportsUi(capabilities: unknown): boolean {
++  if (!isObject(capabilities) || !isObject(capabilities.extensions)) return false;
++  const ui = capabilities.extensions[UI];
++  return isObject(ui) && Array.isArray(ui.mimeTypes) && ui.mimeTypes.includes(HTML);
++}
++
+ /** The answer to one request, or null for a notification (which gets none). */
+ export async function answer(req: Request, server: Server): Promise<Answer | null> {
+   if (typeof req.method !== "string") return { error: { code: -32600, message: "Not a request." } };
+   if (req.id === undefined) return null;
++  const p = isObject(req.params) ? req.params : {};
+   switch (req.method) {
+     case "initialize": {
+-      const asked = isObject(req.params) ? req.params.protocolVersion : undefined;
++      const asked = p.protocolVersion;
++      // HTTP requests have no shared session. Never remember one host's capabilities for another.
++      const ui = supportsUi(p.capabilities) && server.tools.some((t) => t.ui);
+       return {
+         result: {
+           protocolVersion: typeof asked === "string" && PROTOCOLS.includes(asked) ? asked : PROTOCOLS[0],
+-          capabilities: { tools: {} },
++          capabilities: { tools: {}, ...(ui ? { resources: {}, extensions: { [UI]: { mimeTypes: [HTML] } } } : {}) },
+           serverInfo: { name: server.name, version: server.version ?? "0" },
+           ...(server.instructions === undefined ? {} : { instructions: server.instructions }),
+         },
+@@ -41,16 +62,40 @@ export async function answer(req: Request, server: Server): Promise<Answer | nul
+     case "tools/list":
+       return {
+         result: {
+-          tools: server.tools.map((t) => ({ name: t.name, description: t.description, inputSchema: t.inputSchema, annotations: { readOnlyHint: !t.changes } })),
++          tools: server.tools.map(({ name, description, inputSchema, changes, ui }) => ({
++            name, description, inputSchema, annotations: { readOnlyHint: !changes },
++            ...(ui && { _meta: { ui: { resourceUri: ui.resourceUri, ...(ui.visibility && { visibility: ui.visibility }) } } }),
++          })),
+         },
+       };
++    case "resources/list": {
++      const resources = new Map<string, object>();
++      for (const { name, description, ui } of server.tools) {
++        if (ui && !resources.has(ui.resourceUri))
++          resources.set(ui.resourceUri, { uri: ui.resourceUri, name, description, mimeType: HTML });
++      }
++      return { result: { resources: [...resources.values()] } };
++    }
++    case "resources/read": {
++      if (typeof p.uri !== "string") return { error: { code: -32602, message: "A resource URI is required." } };
++      const ui = server.tools.find((t) => t.ui?.resourceUri === p.uri)?.ui;
++      if (!ui) return { error: { code: -32002, message: "There is no such resource." } };
++      try {
++        const text = await ui.html();
++        return { result: { contents: [{ uri: ui.resourceUri, mimeType: HTML, text }] } };
++      } catch {
++        return { error: { code: -32603, message: "The view could not be read." } };
++      }
++    }
+     case "tools/call": {
+-      const p = isObject(req.params) ? req.params : {};
+       const t = server.tools.find((x) => x.name === p.name);
+       if (t === undefined) return { error: { code: -32602, message: "There is no such tool." } };
+       const out = await server.call(t.method, isObject(p.arguments) ? p.arguments : {});
+-      const text = out.ok ? (typeof out.result === "string" ? out.result : JSON.stringify(out.result, null, 2)) : out.message;
+-      return { result: { content: [{ type: "text", text }], isError: !out.ok } };
++      const value = out.ok ? (t.ui ? out.result ?? null : out.result) : out.message;
++      const text = typeof value === "string" ? value : JSON.stringify(value, null, 2);
++      const result = { content: [{ type: "text", text }], isError: !out.ok };
++      if (!t.ui || !out.ok) return { result };
++      return { result: { ...result, structuredContent: isObject(value) ? value : { value } } };
+     }
+     default:
+       return { error: { code: -32601, message: "Method not found." } };
+@@ -71,10 +116,14 @@ export async function reply(body: string, server: Server): Promise<object | null
+ }
+ 
+ /** Serves requests from `input`, a line each, writing each answer with `write`, until the input ends. */
+-export async function serveStdio(input: NodeJS.ReadableStream, write: (message: object) => void, server: Server): Promise<void> {
++export async function serveStdio(
++  input: NodeJS.ReadableStream,
++  write: (message: object) => void,
++  server: Server | { forward(body: string): Promise<object | null> },
++): Promise<void> {
+   for await (const line of createInterface({ input, crlfDelay: Infinity })) {
+     if (line.trim() === "") continue;
+-    const out = await reply(line, server);
++    const out = await ("forward" in server ? server.forward(line) : reply(line, server));
+     if (out !== null) write(out);
+   }
+ }
+diff --git a/src/methods.ts b/src/methods.ts
+index 1d8b8ba5a10c5063759c34f9d731e1e763e14db1..88f7ab81447ebe3d821735409d03f928adc9507e 100644
+--- a/src/methods.ts
++++ b/src/methods.ts
+@@ -59,6 +59,12 @@ export type Ctx = {
+   home: string;
+ };
+ 
++type View = {
++  resourceUri: string;
++  html: () => string | Promise<string>;
++  visibility?: ("model" | "app")[];
++};
++
+ /**
+  * One thing the app can do. Declared once, it is a call on `/rpc`, a command on the command line and, when
+  * agents may call it, an MCP tool.
+@@ -73,6 +79,8 @@ export type Method<S extends z.ZodObject = z.ZodObject, O extends z.ZodType = z.
+   who?: readonly string[];
+   /** The MCP tool's name, when agents may call it and it is not the method's with `_` for `.`. */
+   tool?: string;
++  /** An MCP Apps view. Hosts can fetch the same HTML before any call; the data comes in the tool result. */
++  ui?: View;
+   remote?: boolean;
+   /** Each binding must resolve at least one trusted target, and every target must pass. */
+   permissions?: { action:string; targets(ctx:Ctx,input:z.infer<S>):string[] }[];
+@@ -135,11 +143,22 @@ export function checked(name: string, m: Method, result: unknown): unknown {
+   throw new Error(`${name} gave an answer its output does not describe${at}: ${issue?.code ?? "invalid"}`);
+ }
+ 
+-/** Throws when a table cannot be served: a name that is not lower-case words joined by dots. */
++/** Throws when a table cannot be served: invalid names or ambiguous tools or views. */
+ export function checkTable(table: Table): void {
+   const tools = new Set<string>();
++  const views = new Map<string, View["html"]>();
+   for (const [name, m] of Object.entries(table)) {
+     if (!NAME.test(name)) throw new Error(`The method name "${name}" must be lower-case words joined by dots, like "album.create".`);
++    if (m.ui !== undefined) {
++      const { resourceUri, html, visibility } = m.ui;
++      const uri = URL.parse(resourceUri);
++      if (!/^ui:\/\/\S+$/.test(resourceUri) || !uri?.host || uri.username || uri.password || typeof html !== "function")
++        throw new Error(`The view for "${name}" needs a ui:// resource URI and an HTML function.`);
++      if (visibility !== undefined && (!Array.isArray(visibility) || visibility.some((v) => v !== "model" && v !== "app")))
++        throw new Error(`The view for "${name}" has invalid visibility.`);
++      if (views.has(resourceUri) && views.get(resourceUri) !== html) throw new Error(`Two views use the same resource URI at "${name}".`);
++      views.set(resourceUri, html);
++    }
+     if (!m.who?.includes("agent") && !m.who?.includes("*")) continue;
+     const tool = toolName(name, m);
+     if (!TOOL.test(tool)) throw new Error(`The tool name "${tool}" must be letters, digits, _ and -, up to 64.`);
+diff --git a/src/oauth.ts b/src/oauth.ts
+index 6d563219dc21852dfa057699f717bee3dabeae40..b0304162bec1098983b3b0214d7f2b95c6876111 100644
+--- a/src/oauth.ts
++++ b/src/oauth.ts
+@@ -1,8 +1,8 @@
+ import { randomBytes, createHash } from "node:crypto";
+ import OAuth from "@node-oauth/oauth2-server";
+ import type { Access, Limit } from "./access.ts";
+-import { mayCall, inputSchema, toolName, type Caller } from "./methods.ts";
+-import { reply } from "./mcp.ts";
++import { mayCall, type Caller } from "./methods.ts";
++import { reply, toolOf } from "./mcp.ts";
+ 
+ const random=()=>randomBytes(32).toString("base64url");
+ const hash=(s:string)=>createHash("sha256").update(s).digest("hex");
+@@ -178,8 +178,7 @@ async function remote(a:Access,req:Request,meta:string) {
+   const body=await req.text();
+   if(body.length>1048576||!a.grant(c)) return invalid();
+   const core=a.core;
+-  const tools=Object.entries(core.table).filter(([,m])=>m.remote&&mayCall(c,m.who)&&a.visible(c,m))
+-    .map(([method,m])=>({name:toolName(method,m),method,inputSchema:inputSchema(m),description:m.about,changes:!!m.changes}));
++  const tools=Object.entries(core.table).filter(([,m])=>m.remote&&mayCall(c,m.who)&&a.visible(c,m)).map(toolOf);
+   if(!tools.length) a.audit(c,"discovery",a.grant(c)!.resources[0]!,"missing role or membership");
+   const result=await reply(body,{name:core.def.name,version:core.def.version,tools,
+     async call(name,input) {
+diff --git a/src/web/admin.js b/src/web/admin.js
+index c545ecc678bc5b9e65e524fcb7490f67e7fe0273..e087e249dda1466943a9a63221984b3d565e77b8 100644
+--- a/src/web/admin.js
++++ b/src/web/admin.js
+@@ -50,6 +50,8 @@ async function load(request){
+   if(request&&request.op!=="preview"){
+     const message=request.op==="createForMe"
+       ?"Create “"+request.name+"” for "+data.actor.slice(7)+" with the "+request.role+" role?"
++      :request.op==="editClient"
++      ?"Update "+request.name+"?\nCallback: "+request.redirect+"\nResources: "+request.resources.join(", ")+"\nPermissions: "+request.actions.join(", ")+"\nChanging this registration ends all connections and pending approvals for this app. Everyone must connect again."
+       :"Apply "+request.op+" to "+[request.subject,request.name,request.redirect,...(request.resources||[]),...(request.members||[]),...(request.actions||[])].filter(Boolean).join(" · ")+"? Existing access changes immediately."
+     if(!confirm(message))return
+   }
+@@ -65,7 +67,8 @@ async function load(request){
+     }
+     data=await rpc("admin.inspect")
+     render()
+-    statusLine.textContent=request?.op==="client"?"Registered "+request.name+". Return to the app and start the connection.":request?"Saved.":""
++    statusLine.textContent=request?.op==="editClient"?"Saved "+request.name+". Return to the app and connect again."
++      :request?.op==="client"?"Registered "+request.name+". Return to the app and start the connection.":request?"Saved.":""
+   }catch(e){
+     statusLine.replaceChildren(e.message+" ",button("Read again",()=>load()))
+   }finally{busy=false}
+@@ -151,10 +154,23 @@ function render(){
+     for(const x of assignments.filter(x=>x.subject!==data.actor||!resources.some(r=>r.id===x.resource&&r.myRoles?.includes(x.role))))section(x.subject,el("p",x.role+" · "+x.resource),button("Remove",()=>load({op:"remove",name:x.role,subject:x.subject,resources:[x.resource]})))
+   }
+   if(view==="Connected apps"){
+-    const id=field("Client ID"),redirect=field("Exact callback")
+-    const perms=checks(options.filter(([x])=>methods.some(m=>m.remote&&m.actions.includes(x)))),targets=checks(resources.map(r=>[r.id,r.label]))
+-    section("Register a client",id.wrap,redirect.wrap,perms.wrap,targets.wrap,button("Register",()=>load({op:"client",name:id.n.value,redirect:redirect.n.value,actions:perms.values(),resources:targets.values()}),true))
+-    for(const c of data.clients)section(c.id,el("p",c.redirect),el("p",c.limits))
++    const box=section("Register a client")
++    function edit(c){
++      const limits=c?JSON.parse(c.limits):{}
++      const id=field("Client ID",c?.id),redirect=field("Exact callback",c?.redirect)
++      id.n.readOnly=!!c
++      const perms=checks(options.filter(([x])=>methods.some(m=>m.remote&&m.actions.includes(x))),limits.actions)
++      const targets=checks(resources.map(r=>[r.id,r.label]),limits.resources)
++      const save=button(c?"Save changes":"Register",()=>load({op:c?"editClient":"client",name:c?c.id:id.n.value,
++        redirect:redirect.n.value.trim(),actions:perms.values(),resources:targets.values()}),true)
++      box.replaceChildren(el("h2",c?"Edit "+c.id:"Register a client"),id.wrap,redirect.wrap,perms.wrap,targets.wrap,save)
++      if(c){
++        box.append(button("Cancel",()=>edit()))
++        redirect.n.focus()
++      }
++    }
++    edit()
++    for(const c of data.clients)section(c.id,el("p",c.redirect),el("p",c.limits),button("Edit",()=>edit(c)))
+     for(const g of data.grants)section(g.client+" · "+g.subject,el("p",g.limits),el("p",g.used?"Last use "+new Date(g.used).toLocaleString():"Unused"),g.revoked?el("p","Revoked"):button("Revoke",()=>load({op:"revoke",name:g.id})))
+     main.append(button("Refresh",()=>load()))
+   }

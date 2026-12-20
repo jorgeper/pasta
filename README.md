@@ -121,8 +121,8 @@ another paste, switch between Preview and Raw, copy or download it, or prepare a
 return text. The views bundle tofu locally and talk only to the host, not to the standalone page.
 
 To connect a chat app to Mine, Everyone or a managed pot, [grant one pot through Administration](docs/access/README.md#interactive-pastes).
-An existing local agent token remains limited to Everyone. This branch needs the MCP Apps changes in
-Space Monkey for interactive results; the pinned release does not yet serve views.
+An existing local agent token remains limited to Everyone. The standard Bun install applies the
+Space Monkey patch for interactive results and editing connected apps.
 
 ### iPhone shortcuts
 
