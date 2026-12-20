@@ -1,8 +1,7 @@
 // The HTTP side, on the page port spacemonkey opens: the page, written here for its first drawing, the API the
 // page and Shortcuts use, and a few plain routes for curl. What each of them does is a method in methods.ts;
 // only an upload and a download, which a call cannot carry, are done here.
-// There is no sign-in. It listens on localhost and is reached through `tailscale serve`, so being on the tailnet
-// is the only key; see the README.
+// Linux uses the identity from Tailscale Serve. Windows requires a private browser sign-in as well.
 import { basename, join } from "node:path";
 import { type AppDef, type Caller, type Core, open, RpcError, type RouteCtx, tailscaleIdentity } from "spacemonkey";
 import { bundleCss, iconSvg, themeEarly } from "tofu/server";
@@ -116,8 +115,9 @@ export function pastaDef(settings: Settings): AppDef {
         `<button class="t-brand who switch" type="button" popovertarget="places" title="${escapeHtml(t(lang, "Switch pots"))}">${dot}<span class="t-brand-name">${here}</span>${SWAP}</button>` +
         `<div class="t-menu" id="places" popover><div class="t-menu-label">${escapeHtml(t(lang, "Pots"))}</div>${entries}</div>`;
     }
+    const adminHere = ctx.caller?.kind === "person" && ctx.caller.person.data !== "scratchpad-only" && ctx.core.access?.admin(ctx.caller);
     const html = template
-      .replace("__ADMIN__",ctx.caller&&ctx.core.access?.admin(ctx.caller)?'<a class="t-btn" href="/admin">Administration</a>':"")
+      .replace("__ADMIN__",adminHere?'<a class="t-btn" href="/admin">Administration</a>':"")
       .replace("__BOOT__", () => boot)
       .replace("__PRELOAD__", preload)
       .replace("__WHO__", () => top)
@@ -270,27 +270,6 @@ export function pastaDef(settings: Settings): AppDef {
     pasta.tell(core.db, (e, to) => core.emit(e, to), owner);
   }
 
-  /**
-   * Asked before anything else on the port, the kit's own `/rpc` included: what pasta never serves, and what it
-   * serves only at its full address.
-   */
-  function gate(req: Request): Response | undefined {
-    const url = new URL(req.url);
-    // Tailscale Funnel would put this on the public internet. Never.
-    if (req.headers.has("tailscale-funnel-request")) return fail(403, "never served over Tailscale Funnel");
-    if (home) {
-      const host = (req.headers.get("x-forwarded-host") ?? req.headers.get("host") ?? url.host).toLowerCase();
-      const name = host.replace(/:\d+$/, "");
-      const local = name === "127.0.0.1" || name === "localhost" || name === "[::1]";
-      if (!local && (host !== home.host || req.headers.get("x-forwarded-proto") === "http")) {
-        return new Response(null, { status: 308, headers: { location: home.origin + url.pathname + url.search, "cache-control": "no-store" } });
-      }
-    }
-    // Another site open in the same browser must not be able to paste, archive or delete here.
-    if (req.method !== "GET" && req.method !== "HEAD" && !sameSite(req)) return fail(403, "cross-site request refused");
-    return undefined;
-  }
-
   async function routes(req: Request, ctx: RouteCtx): Promise<Response | undefined> {
     const url = new URL(req.url);
     const path = url.pathname;
@@ -381,7 +360,7 @@ export function pastaDef(settings: Settings): AppDef {
     permissions:settings.admin?permissions(pasta,settings.admin):undefined,
     methods: methods(pasta),
     identify: tailscaleIdentity("member", { nobody: "guest" }),
-    gate,
+    gate: (req) => pageGate(req, home),
     routes,
     async started(core) {
       if(settings.admin) core.db.exec(`
@@ -400,6 +379,21 @@ export function pastaDef(settings: Settings): AppDef {
       site = await buildSite();
     },
   };
+}
+
+// Windows validates both browser addresses itself and never redirects between them.
+export function pageGate(req: Request, home: URL | null): Response | undefined {
+  if (req.headers.has("tailscale-funnel-request")) return fail(403, "never served over Tailscale Funnel");
+  if (home) {
+    const url = new URL(req.url);
+    const host = (req.headers.get("x-forwarded-host") ?? req.headers.get("host") ?? url.host).toLowerCase();
+    const name = host.replace(/:\d+$/, "");
+    const local = name === "127.0.0.1" || name === "localhost" || name === "[::1]";
+    if (!local && (host !== home.host || req.headers.get("x-forwarded-proto") === "http")) {
+      return new Response(null, { status: 308, headers: { location: home.origin + url.pathname + url.search, "cache-control": "no-store" } });
+    }
+  }
+  if (req.method !== "GET" && req.method !== "HEAD" && !sameSite(req)) return fail(403, "cross-site request refused");
 }
 
 export interface App {

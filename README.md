@@ -150,9 +150,9 @@ pasta web link
 ```
 
 Open the private link on this computer within five minutes. It works once. Signing in again
-replaces the previous session. A session ends after twelve hours or when Pasta stops.
-The signed-in Windows user is the administrator. Keep the page (127.0.0.1 on port 7378)
-and core (port 7377) local. Windows uses this sign-in instead of proxy headers and ignores
+replaces the previous local session. A session ends after twelve hours or when Pasta stops.
+The signed-in Windows user is the administrator. Both the page (127.0.0.1 on port 7378)
+and core (port 7377) listen only on this computer. Windows requires a private link and ignores
 `PASTA_ADMIN` and `PASTA_URL`. Data lives under `~/.pasta/state/data`. An existing Linux
 installation has its own data.
 
@@ -161,6 +161,37 @@ open Settings → Administration → Pots. Choose your role under **Create for m
 
 Use `pasta status`, `pasta stop`, `pasta start` or `pasta restart` from any directory.
 Pasta runs as your user. Start it again after a restart of Windows.
+
+### Private tailnet access on Windows
+
+By default only this PC can open the Windows page. To use HTTPS, set the full machine name
+of your Pasta node in `~/.pasta/config.toml`. Replace the example below with the actual
+lower-case name, without a scheme, port or slash.
+
+```toml
+[web]
+tailnet_host = "pasta.example.ts.net"
+```
+
+Run `pasta restart`, then `pasta doctor`. Use Tailscale Serve on that node to forward HTTPS
+on port 443 to the page at `http://127.0.0.1:7378`. Never publish the core on port 7377 or
+use Funnel. Check that the HTTPS page asks you to sign in before generating a link.
+
+- For your scratchpad, run `pasta web link tailnet`. Anyone who redeems the link gets your
+  scratchpad and pot permissions, but cannot administer Pasta or approve apps.
+- For Administration and app approval, run `pasta web link tailnet --admin <your-tailscale-login>`.
+  Only that login can redeem it. In the same browser, [check Connected apps](docs/access/README.md#on-a-personal-windows-installation)
+  and connect from Daemon using Pasta's HTTPS base address, without `/admin` or `/mcp`.
+  Select one pot and approve only the actions you need. Switching from a local connection
+  requires fresh consent. Keep the same HTTPS address across updates.
+
+Open each private link within five minutes. A new link replaces the unused tailnet link.
+Each device needs a Tailscale user identity. A session stays tied to the login that redeemed
+the link. Up to eight HTTPS sessions can coexist; a ninth replaces the oldest. Restarting
+ends browser sessions but not approved app connections. Remove `tailnet_host` and restart
+to stop accepting tailnet visits, then turn off that node's Serve proxy.
+
+### Updating Windows Pasta
 
 From the installation clone, `bun scripts/update.ts --branch main` fetches the branch from
 origin, checks out its commit, installs dependencies and restarts Pasta. Substitute the

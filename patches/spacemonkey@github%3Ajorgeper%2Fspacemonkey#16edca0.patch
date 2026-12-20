@@ -1,3 +1,15 @@
+diff --git a/src/access.ts b/src/access.ts
+--- a/src/access.ts
++++ b/src/access.ts
+@@ -75,7 +75,7 @@
+     if (spec.rpcProxyOrigin !== undefined) {
+       const proxy = new URL(spec.rpcProxyOrigin);
+       const local = spec.origin && new URL(spec.origin);
+-      if (!local || spec.resourcePath !== RPC_RESOURCE || local.hostname !== "127.0.0.1" ||
++      if (!local || (spec.resourcePath !== RPC_RESOURCE && spec.resourcePath !== "/mcp") || local.hostname !== "127.0.0.1" ||
+           local.protocol !== "http:" || local.origin !== spec.origin || proxy.protocol !== "https:" ||
+           proxy.origin !== spec.rpcProxyOrigin || !core.def.gate) throw Error("Invalid RPC proxy configuration");
+     }
 diff --git a/src/admin.ts b/src/admin.ts
 index 06167394137e212ee1a2060e4096fe5d51abf0bd..8c0dc937613c5df7077974ed990b1e88ac1042d3 100644
 --- a/src/admin.ts

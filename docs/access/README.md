@@ -1,8 +1,9 @@
 # Give a connected app access to a pot
 
 Pasta uses [Space Monkey v0.8.0](https://github.com/jorgeper/spacemonkey/tree/v0.8.0).
-Run `bun install --frozen-lockfile` to install the pinned version and apply the bundled MCP Apps
-and Connected apps patch. Remove the patch when upgrading to a tag that includes both changes.
+Run `bun install --frozen-lockfile` to install the pinned version and apply the bundled patch
+for MCP Apps, Connected apps editing and a second HTTPS issuer for MCP. Remove the patch
+when upgrading to a tag that includes all three changes.
 
 To test changes to Space Monkey locally, run `bun scripts/local-kit.ts <kit-worktree>`
 from the committed Pasta checkout. It verifies the library in a scratch copy and prints
@@ -12,7 +13,8 @@ PASTA_CORE_PORT. Keep the local dependency in the scratch copy only.
 
 ## Installation and recovery
 
-On Windows use the local account and `pasta web link` as described in the README.
+On Windows use the local account and `pasta web link` or the
+[private tailnet administrator link](../../README.md#private-tailnet-access-on-windows).
 On Linux the operator sets PASTA_ADMIN to a trusted lowercase login and PASTA_URL to the canonical
 page origin. Use a trusted identity proxy that strips incoming identity headers and supplies
 the real login. Keep both listeners on loopback. Only the page may be proxied. Use HTTPS
@@ -28,6 +30,11 @@ administrator setting after enabling stops startup to protect those pots. Restor
 setting or roll back the code and the matching backup together.
 
 ## On a personal Windows installation
+
+For a tailnet connection, run `pasta web link tailnet --admin <your-tailscale-login>` and
+open the private link in the browser you use for Daemon. The ordinary tailnet link cannot approve
+apps. Use the HTTPS address for both discovery and MCP calls. Local and HTTPS connections
+share the client registration but approvals and tokens are specific to each address.
 
 1. In Settings → Administration → Pots, use **Create for myself**. Enter a new name
    such as **Demo**, choose **Text author** to read and add text, and press **Create for me**.
