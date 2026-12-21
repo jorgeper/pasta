@@ -197,6 +197,20 @@ test.skipIf(process.platform !== "win32")(
         method: "POST", headers, body: new URLSearchParams({ client_id: "example", token: renewed.refresh_token }),
       })).status).toBe(200);
       expect((await browse(renewed.access_token, headers)).status).toBe(401);
+      const resumed = await visit("/api/me", phone);
+      expect(resumed.status).toBe(200);
+      expect(resumed.headers.get("set-cookie")?.includes("Max-Age=7776000")).toBe(true);
+      expect((await me({ cookie })).status).toBe(200);
+      expect((await visit("/admin", admin)).status).toBe(200);
+      expect((await visit("/admin", phone)).status).toBe(403);
+      expect((await visit("/api/me", { ...phone, "tailscale-user-login": "other" })).status).toBe(401);
+      const devices = run("web", "sessions");
+      const id = devices.split("\n").find(row => row.includes("  person  administrator  "))!.split(" ")[0]!;
+      expect(devices.includes(admin.cookie!.split("=")[1]!)).toBe(false);
+      run("web", "revoke", id);
+      expect((await visit("/admin", admin)).status).toBe(403);
+      expect((await visit("/api/me", phone)).status).toBe(200);
+      run("web", "revoke", "--all");
       expect((await visit("/api/me", phone)).status).toBe(401);
       expect((await me({ cookie })).status).toBe(401);
       configure("");

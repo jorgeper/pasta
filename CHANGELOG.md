@@ -6,6 +6,8 @@ What changed for the people who use pasta, newest first.
 
 ### Added
 
+- On Windows, sign in once more after this update. Your browser then stays signed in across restarts and updates for up to 90 days since its last use. Use `pasta web sessions` and `pasta web revoke <id>` to sign out a device.
+
 - On Windows, use Pasta over your private tailnet from another device or connect Daemon to a pot over HTTPS. A separate administrator link tied to your Tailscale login lets you approve apps.
 - In Connected apps, use Edit to correct a callback or change the pots and permissions a client can request. After a change, reconnect the app.
 - In a chat that supports MCP Apps, browse and search pastes or edit a draft before approving it. You can give a connected app access to your own Mine pot or Everyone, one pot at a time.

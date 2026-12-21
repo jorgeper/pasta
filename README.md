@@ -154,7 +154,7 @@ pasta web link
 ```
 
 Open the private link on this computer within five minutes. It works once. Signing in again
-replaces the previous local session. A session ends after twelve hours or when Pasta stops.
+replaces the previous local session.
 The signed-in Windows user is the administrator. Both the page (127.0.0.1 on port 7378)
 and core (port 7377) listen only on this computer. Windows requires a private link and ignores
 `PASTA_ADMIN` and `PASTA_URL`. Data lives under `~/.pasta/state/data`. An existing Linux
@@ -191,9 +191,21 @@ use Funnel. Check that the HTTPS page asks you to sign in before generating a li
 
 Open each private link within five minutes. A new link replaces the unused tailnet link.
 Each device needs a Tailscale user identity. A session stays tied to the login that redeemed
-the link. Up to eight HTTPS sessions can coexist; a ninth replaces the oldest. Restarting
-ends browser sessions but not approved app connections. Remove `tailnet_host` and restart
+the link. Up to eight HTTPS sessions can coexist. A ninth replaces the oldest.
+Remove `tailnet_host` and restart
 to stop accepting tailnet visits, then turn off that node's Serve proxy.
+
+### Managing signed-in browsers on Windows
+
+Sign in once per browser after upgrading from a version that kept sessions in memory.
+Then bookmark the regular page address. Local and tailnet sign-ins, including administrator
+access, survive restarts and updates. Each expires after 90 days of inactivity. If you
+clear cookies, switch browsers or change the address, open a fresh link.
+
+On the Windows PC, run `pasta web sessions` to see each browser's ID, access level
+and last use. To sign out a lost device, run `pasta web revoke <id>` with its ID.
+Use `pasta web revoke --all` to sign out every browser, including the local one.
+Approved app connections are separate and remain connected.
 
 ### Updating Windows Pasta
 

@@ -4,7 +4,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { closeSync, existsSync, openSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { userInfo } from "node:os";
 import { join, resolve } from "node:path";
-import { type AppDef, CliError, ensureHome, ensureToken, homeDir, loadConfig, paths, start } from "spacemonkey";
+import { type AppDef, BrowserSessions, browserCommands, CliError, ensureHome, ensureToken, homeDir, loadConfig, paths, start } from "spacemonkey";
 import { ICON_FILES, ICON_LINKS, pageGate } from "./app.ts";
 import { enablePersonalPots } from "./access.ts";
 
@@ -72,21 +72,15 @@ const discovery = new Set([
   "/.well-known/oauth-protected-resource/mcp",
 ]);
 
-function protect(def: AppDef, instance: string) {
+function protect(def: AppDef, instance: string, sessions: BrowserSessions) {
   const host = tailnetHost();
   if (host) {
     def.permissions!.resourcePath = "/mcp";
     def.permissions!.rpcProxyOrigin = "https://" + host;
   }
-  const localCookie = "pasta_" + pagePort + "=";
-  const remoteCookie = "__Host-pasta_" + pagePort + "=";
-  const sessions = new Map<string, { owner: string; admin: boolean; expires: number }>();
   const signed = (req: Request) => {
     const owner = req.headers.get("tailscale-user-login") ?? "";
-    const prefix = owner ? remoteCookie : localCookie;
-    const key = req.headers.get("cookie")?.split(/;\s*/).find(c => c.startsWith(prefix))?.slice(prefix.length);
-    const session = key && sessions.get(key);
-    return session && session.owner === owner && session.expires > Date.now() ? session : null;
+    return sessions.read(req, owner ? "https://" + host : page, owner);
   };
   def.identify = (req) => {
     const session = signed(req);
@@ -148,21 +142,13 @@ function protect(def: AppDef, instance: string) {
         (!elevated && digest(address + "#" + key) !== hash))
       return new Response(null, { status: 401 });
     rmSync(file);
-    // Keep the single local sign-in. Allow a phone and a computer to use separate HTTPS sessions.
-    for (const [token, s] of sessions) {
-      if (s.expires <= Date.now() || (!owner && !s.owner)) sessions.delete(token);
-    }
-    const remote = [...sessions].filter(([, s]) => s.owner);
-    if (owner && remote.length >= 8) sessions.delete(remote[0][0]);
-    const token = randomBytes(32).toString("hex");
-    sessions.set(token, { owner, admin: !owner || elevated, expires: Date.now() + 43200000 });
-    const cookie = owner ? remoteCookie + token + "; Secure" : localCookie + token;
+    const cookie = sessions.issue(req, address, owner, !owner || elevated);
     return new Response(null, {
       status: 204,
       headers: {
         "cache-control": "no-store",
         ...(elevated ? { "x-pasta-admin": "1" } : {}),
-        "set-cookie": cookie + "; HttpOnly; SameSite=Lax; Path=/; Max-Age=43200",
+        "set-cookie": cookie,
       },
     });
   }
@@ -171,7 +157,18 @@ function protect(def: AppDef, instance: string) {
 async function serve(def: AppDef) {
   if (existsSync(join(home, "updating")) && !process.env.PASTA_UPDATING) throw new CliError("An update is in progress.");
   const instance = crypto.randomUUID();
-  protect(def, instance);
+  if (!existsSync(files.env)) throw new CliError("Run pasta setup first.");
+  ensureHome(home);
+  const sessions = new BrowserSessions(home, def.name, pagePort);
+  try {
+    protect(def, instance, sessions);
+    await runService(def, instance);
+  } finally {
+    sessions.close();
+  }
+}
+
+async function runService(def: AppDef, instance: string) {
   const service = await start(def, home, { port, pagePort });
   const closed = Promise.withResolvers<void>();
   const stop = () => closed.resolve();
@@ -266,6 +263,7 @@ export function configure(def: AppDef) {
   def.permissions!.provider = "Windows local account";
   enablePersonalPots(def.permissions!);
   def.commands = {
+    ...browserCommands(home, def.name, pagePort),
     setup: {
       about: "Prepare the Windows account's Pasta home.",
       run(_, io) {
