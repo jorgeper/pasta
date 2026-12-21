@@ -1,11 +1,19 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <rect width="512" height="512" rx="112" fill="#1c1c1e"/>
-  <rect x="136" y="124" width="240" height="296" rx="44" fill="#2c2c2e"/>
-  <rect x="200" y="96" width="112" height="64" rx="24" fill="#6a8cba"/>
-  <g fill="none" stroke="#f4c55a" stroke-width="24" stroke-linecap="round">
-    <path d="M184 229q18-18 36 0t36 0t36 0t36 0"/>
-    <path d="M184 283q18-18 36 0t36 0t36 0t36 0"/>
-    <path d="M184 337q18-18 36 0t36 0"/>
+<svg xmlns="http://www.w3.org/2000/svg" class="mark" viewBox="0 0 128 128" aria-hidden="true">
+  <g class="mark-all">
+    <rect width="128" height="128" rx="26" fill="#ffad04"/>
+    <g transform="rotate(-10 64 64)">
+      <rect x="24" y="23" width="80" height="89" rx="8" fill="#005b60"/>
+      <path fill="#ffedc6" fill-rule="evenodd" d="M43 32v-2q0-6 6-6h6q3 0 1-4a9 9 0 1 1 16 0q-2 4 1 4h6q6 0 6 6v2zM60 16a4 4 0 1 0 8 0a4 4 0 1 0-8 0"/>
+      <rect x="32" y="36" width="64" height="68" rx="1.5" fill="#ffedc6"/>
+      <clipPath id="pasta-noodles"><path d="M35 38h58v37H72q-6 6-6 20H35z"/></clipPath>
+      <g clip-path="url(#pasta-noodles)">
+        <path class="wave" fill="none" stroke="#ed3211" stroke-width="9"
+          d="M-6 49q10-9 20 0t20 0t20 0t20 0t20 0t20 0M-6 66q10-9 20 0t20 0t20 0t20 0t20 0t20 0M-6 84q10-9 20 0t20 0t20 0t20 0t20 0t20 0"/>
+      </g>
+      <g class="sauce">
+        <ellipse cx="81" cy="90" rx="12" ry="10" fill="#ed3211"/>
+        <path fill="#005b60" d="M80 79q-4-3-9-3l5 5-4 4 8-2 5 5-1-6 7-2q-4-2-8-1l-1-6q-2 2-2 6"/>
+      </g>
+    </g>
   </g>
-  <circle cx="318" cy="340" r="16" fill="#e24a33"/>
 </svg>

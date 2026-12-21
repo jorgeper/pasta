@@ -5,7 +5,7 @@ import { closeSync, existsSync, openSync, readFileSync, rmSync, writeFileSync } 
 import { userInfo } from "node:os";
 import { join, resolve } from "node:path";
 import { type AppDef, CliError, ensureHome, ensureToken, homeDir, loadConfig, paths, start } from "spacemonkey";
-import { pageGate } from "./app.ts";
+import { ICON_FILES, ICON_LINKS, pageGate } from "./app.ts";
 import { enablePersonalPots } from "./access.ts";
 
 const home = resolve(homeDir("pasta"));
@@ -43,7 +43,9 @@ function signIn(remote: boolean) {
   return new Response(
     `<!doctype html><html lang="en"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width"><title>Pasta</title>
-<h1>Pasta</h1><p>Run <code>pasta web link${remote ? " tailnet" : ""}</code> in PowerShell and open the link to sign in.</p>
+${ICON_LINKS}
+<h1><img src="/icon.svg" alt="" width="28" height="28"> Pasta</h1>
+<p>Run <code>pasta web link${remote ? " tailnet" : ""}</code> in PowerShell and open the link to sign in.</p>
 <script nonce="${nonce}">
 const key = location.hash.slice(1);
 if (/^[a-f0-9]{64}$/.test(key)) {
@@ -59,7 +61,7 @@ if (/^[a-f0-9]{64}$/.test(key)) {
         "content-type": "text/html; charset=utf-8",
         "cache-control": "no-store",
         "content-security-policy":
-          "default-src 'none'; script-src 'nonce-" + nonce + "'; connect-src 'self'; frame-ancestors 'none'",
+          "default-src 'none'; script-src 'nonce-" + nonce + "'; connect-src 'self'; img-src 'self'; manifest-src 'self'; frame-ancestors 'none'",
       },
     },
   );
@@ -131,6 +133,7 @@ function protect(def: AppDef, instance: string) {
       return sign(req, address, owner);
     }
     if (req.method === "GET" && u.pathname === "/_signin") return signIn(remote);
+    if ((req.method === "GET" || req.method === "HEAD") && !h.has("upgrade") && ICON_FILES.has(u.pathname)) return;
     if (signed(req)) return;
     if (req.method === "GET" && u.pathname === "/") return signIn(remote);
     return new Response("Sign in with pasta web link" + (remote ? " tailnet" : "") + " first.", { status: 401 });

@@ -1,5 +1,9 @@
 # pasta
 
+<p align="center">
+  <img src="docs/pasta.png" alt="Pasta clipboard with red noodles and a tomato on gold" width="128" height="128">
+</p>
+
 A scratchpad for your own devices, served over [Tailscale](https://tailscale.com). Paste text, an image or a
 file on your laptop and copy it on your phone, or the other way round. No accounts and no cloud: it runs on a
 machine of yours, and being on your tailnet is the only key.

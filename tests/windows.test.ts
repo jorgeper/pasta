@@ -51,6 +51,16 @@ test.skipIf(process.platform !== "win32")(
       expect(() => run("web", "link", "tailnet")).toThrow("restart");
       run("restart");
       expect(await (await visit("/")).text()).toContain("pasta web link tailnet");
+      // A browser may fetch the install icons without its session cookie.
+      expect(await (await visit("/_signin")).text()).toContain('rel="icon" href="/icon.svg"');
+      for (const path of ["/icon.svg", "/apple-touch-icon.png", "/favicon.ico", "/manifest.webmanifest",
+        "/icon-192.png", "/icon-512.png", "/icon-maskable.png"]) {
+        expect((await visit(path)).status).toBe(200);
+        expect((await fetch(page + path, { method: "HEAD" })).status).toBe(200);
+      }
+      expect((await visit("/icon.svg", { host: "other.example.ts.net" })).status).toBe(403);
+      expect((await visit("/app.js")).status).toBe(401);
+      expect((await visit("/raw")).status).toBe(401);
       const rejected: Record<string, string>[] = [
         { host: "other.example.ts.net" }, { "x-forwarded-host": "other.example.ts.net" },
         { "x-forwarded-proto": "http" }, { "tailscale-user-login": "" },

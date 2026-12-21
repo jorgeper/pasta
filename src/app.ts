@@ -17,6 +17,21 @@ export { SHAPES } from "./methods.ts";
 
 const WEB = join(import.meta.dir, "web");
 
+// Windows serves just these static assets before browser sign-in.
+export const ICON_FILES = new Map([
+  ["/manifest.webmanifest", "application/manifest+json"],
+  ["/icon.svg", "image/svg+xml"],
+  ["/favicon.ico", "image/x-icon"],
+  ["/apple-touch-icon.png", "image/png"],
+  ["/icon-192.png", "image/png"],
+  ["/icon-512.png", "image/png"],
+  ["/icon-maskable.png", "image/png"],
+]);
+export const ICON_LINKS = `<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/favicon.ico" type="image/x-icon" sizes="16x16 32x32">
+<link rel="icon" href="/icon.svg" type="image/svg+xml" sizes="any">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png" sizes="180x180">`;
+
 /** The most text the page itself carries for its first drawing; a fuller scratchpad is fetched for the rest. */
 const BOOT_MAX = 256 * 1024;
 
@@ -47,6 +62,7 @@ interface Asset {
 /** The page's files and its policy: made once, when the core starts, and not by a command. */
 interface Site {
   assets: Map<string, Asset>;
+  mark: string;
   /** The page, in each of its languages. */
   templates: Record<Lang, string>;
   /** Names tofu's few lines in the page by their hash, so that nothing else written into a page can run. */
@@ -99,7 +115,7 @@ export function pastaDef(settings: Settings): AppDef {
     const preload = first && first.stored === "file" && first.mime.startsWith("image/") ? `<link rel="preload" as="image" href="/api/items/${first.id}/raw">\n` : "";
     // The name in the top bar. For a person with a login it is also the switch between their pots: Mine, Everyone
     // and the ones they share with a few people. A link to the other when there are only two, a menu when there are more.
-    const dot = liveMark(false, lang);
+    const dot = liveMark(site!.mark, false, lang);
     const titles = new Map(pots.map((p) => [p.name, p.title]));
     const nameOf = (s: string): string => titles.get(s) ?? placeName(s, lang);
     const here = escapeHtml(nameOf(space));
@@ -137,7 +153,7 @@ export function pastaDef(settings: Settings): AppDef {
       .replace("__ADMIN__","")
       .replace("__BOOT__", () => boot)
       .replace("__PRELOAD__", preload)
-      .replace("__WHO__", `<a class="t-brand who" href="/">${liveMark(true, lang)}<span class="t-brand-name">Pasta</span></a>`)
+      .replace("__WHO__", `<a class="t-brand who" href="/">${liveMark(site!.mark, true, lang)}<span class="t-brand-name">Pasta</span></a>`)
       .replace("__MIC__", "")
       .replace("__TITLE__", () => escapeHtml(`${item.name ?? item.slug} · Pasta`));
     return { ...make(html, "text/html; charset=utf-8"), policy };
@@ -442,6 +458,7 @@ async function buildSite(): Promise<Site> {
   const fill = (page: string): string =>
     page
     .replaceAll("__V__", version)
+    .replace("__ICON_LINKS__", ICON_LINKS)
     .replace("__EARLY__", () => EARLY.code)
     .replace("__FONT__", words ? `<link rel="preload" as="font" type="font/woff2" href="${words}" crossorigin>\n` : "")
     .replace("__CSS__", () => css)
@@ -451,13 +468,14 @@ async function buildSite(): Promise<Site> {
     .replace(/(<tofu-icon\b[^>]*\bname="([a-z-]+)"[^>]*>)<\/tofu-icon>/g, (_, open: string, name: string) => `${open}${iconSvg(name as Parameters<typeof iconSvg>[0])}</tofu-icon>`);
   const templates = { en: html("en"), es: html("es") };
   assets.set("/index.html", { ...make(templates.en, "text/html; charset=utf-8"), policy });
-  assets.set("/icon.svg", make(await Bun.file(join(WEB, "icon.svg")).text(), "image/svg+xml"));
-  // An iPhone's home screen cannot draw an SVG: it wants a square PNG, and rounds the corners itself.
-  assets.set("/apple-touch-icon.png", make(await Bun.file(join(WEB, "apple-touch-icon.png")).bytes(), "image/png"));
-  assets.set("/manifest.webmanifest", make(await Bun.file(join(WEB, "manifest.webmanifest")).text(), "application/manifest+json"));
+  const mark = await Bun.file(join(WEB, "icon.svg")).text();
+  for (const [path, type] of ICON_FILES) {
+    const body = path === "/icon.svg" ? mark : await Bun.file(join(WEB, path)).bytes();
+    assets.set(path, make(body, type, type !== "image/png"));
+  }
   // What turns the microphone into saywhat's audio. It runs as an AudioWorklet, which loads from a file of its own.
   assets.set("/dictate-worklet.js", make(await Bun.file(WORKLET_FILE).text(), "text/javascript; charset=utf-8"));
-  return { assets, templates, policy };
+  return { assets, templates, policy, mark };
 }
 
 /**
@@ -497,29 +515,9 @@ function asset(req: Request, a: Asset, cache: string): Response {
   return new Response(a.body, { headers });
 }
 
-/**
- * The light beside the name: the clipboard from the icon. Each noodle is a strand two humps longer than the line,
- * slid along under a rounded window so that it seems to ripple in place (see `.wave` in app.css). Its colours are
- * pasta's own, given in app.css.
- */
-function liveMark(on: boolean, lang: Lang): string {
-  const noodles = [
-    [229, 144],
-    [283, 144],
-    [337, 72],
-  ]
-    .map(([y, len], i) => {
-      // Starts two humps (144) before the line, so that it covers the window wherever the slide has it.
-      let d = `M40 ${y}q18-18 36 0`;
-      for (let k = 1; k < (len! + 180) / 36; k++) d += "t36 0";
-      return `<clipPath id="noodle${i}"><rect x="172" y="${y! - 24}" width="${len! + 24}" height="48" rx="22"/></clipPath><g clip-path="url(#noodle${i})"><path class="wave" d="${d}"/></g>`;
-    })
-    .join("");
-  return (
-    `<span class="dot${on ? " on" : ""}" id="dot" title="${t(lang, on ? "Connected" : "Connecting")}"><svg class="mark" viewBox="128 88 256 340" aria-hidden="true"><g class="mark-all">` +
-    `<rect class="board" x="136" y="124" width="240" height="296" rx="44"/><rect class="clip" x="200" y="96" width="112" height="64" rx="24"/>` +
-    `${noodles}<circle class="sauce" cx="318" cy="340" r="16"/></g></svg></span>`
-  );
+/** Inline the same mark as the tab so the bar can animate its noodles and tomato. */
+function liveMark(mark: string, on: boolean, lang: Lang): string {
+  return `<span class="dot${on ? " on" : ""}" id="dot" title="${t(lang, on ? "Connected" : "Connecting")}">${mark}</span>`;
 }
 
 /** What Mine and Everyone are called in the top bar; any other pot is called by its title. */

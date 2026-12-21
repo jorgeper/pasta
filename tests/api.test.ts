@@ -35,8 +35,6 @@ test("the page and its files are served", async () => {
   const js = await ask("/app.js");
   expect(js.headers.get("content-type")).toContain("javascript");
   expect((await js.text()).length).toBeGreaterThan(1000);
-  expect((await ask("/icon.svg")).status).toBe(200);
-  expect((await ask("/apple-touch-icon.png")).headers.get("content-type")).toBe("image/png");
   // The page carries its own styles, and the paste box is in it, focused, before any script runs.
   expect(html).toContain("<style>");
   expect(html).toMatch(/<textarea id="box" rows="3" autofocus/);
@@ -49,6 +47,41 @@ test("the page and its files are served", async () => {
   const piece = /chunk-[a-z0-9]+\.js/.exec(await (await ask("/app.js")).text());
   expect(piece).not.toBeNull();
   expect((await ask(`/${piece![0]}`)).status).toBe(200);
+});
+
+test("Pasta shares its live clipboard with the tab and serves square home screen icons", async () => {
+  const html = await (await ask("/")).text();
+  const icon = await ask("/icon.svg");
+  expect(icon.headers.get("content-type")).toBe("image/svg+xml");
+  expect(html).toContain((await icon.text()).trim());
+  expect(html).toContain('class="wave"');
+  expect(html).toContain('class="sauce"');
+  expect(html).toContain('rel="icon" href="/icon.svg"');
+  expect(html).toContain('rel="icon" href="/favicon.ico"');
+  const favicon = await ask("/favicon.ico");
+  expect(favicon.headers.get("content-type")).toBe("image/x-icon");
+  const ico = await favicon.bytes();
+  expect([...ico.slice(0, 8)]).toEqual([0, 0, 1, 0, 2, 0, 16, 16]);
+  expect([...ico.slice(22, 24)]).toEqual([32, 32]);
+  expect(html).toContain('rel="apple-touch-icon" href="/apple-touch-icon.png" sizes="180x180"');
+  expect(html).toContain('rel="manifest" href="/manifest.webmanifest"');
+  const manifest = await (await ask("/manifest.webmanifest")).json() as {
+    icons: { src: string; sizes: string; purpose?: string }[];
+  };
+  expect(manifest.icons.map(i => [i.sizes, i.purpose ?? "any"])).toEqual(expect.arrayContaining([
+    ["192x192", "any"], ["512x512", "any"], ["512x512", "maskable"],
+  ]));
+  const images = [
+    { src: "/apple-touch-icon.png", sizes: "180x180" },
+    ...manifest.icons,
+  ];
+  for (const { src, sizes } of images) {
+    const png = await ask(src);
+    expect(png.headers.get("content-type")).toBe("image/png");
+    const data = Buffer.from(await png.arrayBuffer());
+    expect(data.subarray(0, 8).toString("hex")).toBe("89504e470d0a1a0a");
+    expect(`${data.readUInt32BE(16)}x${data.readUInt32BE(20)}`).toBe(sizes);
+  }
 });
 
 test("the page carries tofu's styles, its fonts come from here, and only its own script runs", async () => {

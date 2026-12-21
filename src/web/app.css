@@ -9,11 +9,6 @@
   --noodle: light-dark(#d9a21b, #f4c55a);
   --noodle-shine: #ffe7a3;
   --sauce: light-dark(#d23b25, #e24a33);
-  --board: light-dark(#2c2c2e, #48484a);
-  /* The clipboard in the bar is the icon: its clip, noodles and sauce are the icon's, whatever the theme. */
-  --icon-clip: #6a8cba;
-  --icon-noodle: #f4c55a;
-  --icon-sauce: #e24a33;
   /* What a mask keeps. */
   --kept: #000;
   /* Code. */
@@ -138,31 +133,17 @@ body {
 .mark {
   display: block;
   height: 32px;
-  width: auto;
-  aspect-ratio: 256 / 340;
+  width: 32px;
   margin-block: -4px;
   overflow: visible;
 }
 
-.mark .board {
-  fill: var(--board);
-}
-
-.mark .clip {
-  fill: var(--icon-clip);
-}
-
 .mark .sauce {
-  fill: var(--icon-sauce);
   transform-box: fill-box;
   transform-origin: center;
 }
 
 .mark .wave {
-  fill: none;
-  stroke: var(--icon-noodle);
-  stroke-width: 24;
-  stroke-linecap: round;
   animation: wave 3.2s linear infinite paused;
 }
 
@@ -172,7 +153,8 @@ body {
 
 @keyframes wave {
   to {
-    transform: translateX(72px);
+    /* One full repeat of the noodle in icon.svg. */
+    transform: translateX(40px);
   }
 }
 
