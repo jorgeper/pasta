@@ -16,6 +16,10 @@ What changed for the people who use pasta, newest first.
 
 - Look for Pasta’s tilted clipboard and tomato on gold in browser tabs, on your home screen and beside the pot name.
 
+### Removed
+
+- Pasta no longer installs on Linux. The install and deploy scripts for a Linux server are gone, and the `pasta` command now runs on Windows only. A Linux installation keeps working on the version it has.
+
 ## 0.7.0-rc.3 - 2026-12-19
 
 ### Fixed

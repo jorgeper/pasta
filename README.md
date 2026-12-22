@@ -73,13 +73,12 @@ These use your Mine pot. For Everyone, put `all` in the path: `…/all`, `…/al
 
 ### On the machine it runs on: `pasta`
 
-Everything the page does is also a command, for the user pasta runs as (`scripts/install.sh` puts `pasta` in
-that user's `~/.local/bin`):
+Everything the page does is also a command, for the user pasta runs as:
 
 ```sh
 pasta add "milk and eggs"          # put text in the Everyone pot
-make 2>&1 | pasta add -            # the same, from a pipe
-pasta put /home/you/photo.jpg      # a file, by its whole path
+bun test 2>&1 | pasta add -        # the same, from a pipe
+pasta put C:\Users\you\photo.jpg   # a file, by its whole path
 pasta list                         # what is there, newest first: an id and the first words of each
 pasta raw                          # the newest item, as it was pasted
 pasta link <id>                    # give it a shared link, and print it
@@ -112,7 +111,7 @@ pasta token create helper          # prints an access token, once
 ```
 
 - Over stdio, on the same machine: run `pasta mcp` with the token in `PASTA_MCP_TOKEN`.
-- Over HTTP, on the same machine: `POST http://127.0.0.1:7277/mcp` with `Authorization: Bearer <token>`.
+- Over HTTP, on the same machine: `POST http://127.0.0.1:7377/mcp` with `Authorization: Bearer <token>`.
 
 `pasta token list` and `pasta token revoke helper` are the rest of it.
 
@@ -140,9 +139,9 @@ have not been tried on a phone yet. In the Shortcuts app:
 
 The page can also be put on the home screen (Share, *Add to Home Screen*).
 
-## Windows
+## Installing it
 
-Use a dedicated installation clone. Add its `bin` directory to your user Path once.
+Pasta runs on Windows. Needs [Bun](https://bun.sh). Use a dedicated installation clone. Add its `bin` directory to your user Path once.
 In PowerShell, from the root of that clone, run
 
 ```powershell
@@ -156,9 +155,7 @@ pasta web link
 Open the private link on this computer within five minutes. It works once. Signing in again
 replaces the previous local session.
 The signed-in Windows user is the administrator. Both the page (127.0.0.1 on port 7378)
-and core (port 7377) listen only on this computer. Windows requires a private link and ignores
-`PASTA_ADMIN` and `PASTA_URL`. Data lives under `~/.pasta/state/data`. An existing Linux
-installation has its own data.
+and core (port 7377) listen only on this computer. Data lives under `~/.pasta/state/data`.
 
 To [create a pot for yourself and connect an app](docs/access/README.md#on-a-personal-windows-installation),
 open Settings → Administration → Pots. Choose your role under **Create for myself**.
@@ -168,7 +165,9 @@ Pasta runs as your user. Start it again after a restart of Windows.
 
 ### Private tailnet access on Windows
 
-By default only this PC can open the Windows page. To use HTTPS, set the full machine name
+By default only this PC can open the page. Tailscale gives it an HTTPS address that only your devices can
+reach. HTTPS matters: browsers let a page read and write the clipboard only on a secure address. Your tailnet
+needs MagicDNS and HTTPS certificates turned on (DNS, in the admin console). To use HTTPS, set the full machine name
 of your Pasta node in `~/.pasta/config.toml`. Replace the example below with the actual
 lower-case name, without a scheme, port or slash.
 
@@ -217,30 +216,16 @@ backups, a tag or `--latest` to install a release, and `--rollback` to put back 
 and data saved before the last update. Changes since the update are set aside under
 `~/.pasta/backups` and disappear from the running app. Keep these backups private.
 
-## Try it on Linux
+## Settings
 
-Needs [Bun](https://bun.sh).
-
-```sh
-git clone https://github.com/jorgeper/pasta && cd pasta
-bun install
-bun start        # http://127.0.0.1:7278
-```
-
-`bun start` is `bun src/main.ts setup` (once: it makes `~/.pasta`, with the owner's token) and then
-`bun src/main.ts serve`. `bun link` makes that file the `pasta` command.
-
-`bun test` runs the tests and `bun run typecheck` checks the types.
-
-Settings come from the environment:
+Settings come from the environment Pasta is started in:
 
 | | default | |
 |---|---|---|
-| `PASTA_PORT` | `7278` | the page's port on localhost: the one to publish |
-| `PASTA_CORE_PORT` | `7277` | the port the command line and agents use, on this machine only: never publish it |
-| `PASTA_DATA` | `~/.local/share/pasta` | where everything pasted is kept (`pasta.db` and `blobs/`) |
+| `PASTA_PORT` | `7378` | the page's port on this computer: the one to publish |
+| `PASTA_CORE_PORT` | `7377` | the port the command line and agents use, on this machine only: never publish it |
+| `PASTA_DATA` | `~/.pasta/state/data` | where everything pasted is kept (`pasta.db` and `blobs/`) |
 | `PASTA_MAX_MB` | `100` | the largest single upload |
-| `PASTA_URL` | none | the full HTTPS address; with it, any other name or plain HTTP is redirected there |
 | `PASTA_LINK` | the page's address | what shared links start with, e.g. `go/pasta` |
 | `PASTA_HOME` | `~/.pasta` | the owner's token (`.env`), the lock and the log |
 | `PASTA_SAYWHAT_URL` | none | saywhat's stream, for dictation: `ws://127.0.0.1:8093/v1/realtime`, or `wss://<machine>.<tailnet>.ts.net:8443/v1/realtime`. Without it, no microphone |
@@ -248,42 +233,14 @@ Settings come from the environment:
 
 Both ports listen on 127.0.0.1 only; Tailscale publishes the page's.
 
-## Putting it on your tailnet
-
-Pasta listens on localhost only. Tailscale gives it an HTTPS address that only your devices can reach. HTTPS
-matters: browsers let a page read and write the clipboard only on a secure address. Your tailnet needs MagicDNS
-and HTTPS certificates turned on (DNS, in the admin console).
-
-### At its own name: `https://pasta.<tailnet>.ts.net`
-
-A Tailscale address is a machine's name, so for pasta to have its own, it gets its own small Tailscale node: a
-second `tailscaled` that runs as an ordinary user, without root, next to the machine's own. On a Linux server:
-
-```sh
-git clone https://github.com/jorgeper/pasta ~/pasta && cd ~/pasta
-scripts/install.sh
-```
-
-The script installs two systemd user services (the app, and the node), the `pasta` command for that user, and
-prints the `tailscale` commands that log the node in as `pasta` and publish the port. To update later: `git pull && scripts/install.sh`.
-
-Running it as a user of its own is worth the few minutes: pasta takes uploads from anything on the tailnet, and
-a separate user keeps it away from your keys and other services.
-
-### Under the machine's name
-
-If you would rather not add a node:
-
-```sh
-tailscale serve --bg --https=8443 7278     # https://<machine>.<tailnet>.ts.net:8443
-```
+To work on Pasta itself: `bun install --frozen-lockfile` in a clone, then `bun test` runs the tests and
+`bun run typecheck` checks the types.
 
 ### A shorter name
 
 [golink](https://github.com/tailscale/golink) gives a tailnet short links, so `go/pasta` can lead here, and
 `go/pasta/all` to the Everyone pot. golink passes on the rest of the path, so `go/pasta/deploy-checklist`
-reaches a shared item. Set `PASTA_LINK=go/pasta` (for `install.sh`, in its environment) so that Share copies
-links in that form.
+reaches a shared item. Set `PASTA_LINK=go/pasta` so that Share copies links in that form.
 
 ### Dictation
 
@@ -302,16 +259,11 @@ never leaves the server.
 
    `https://<machine>.<tailnet>.ts.net:8443/v1/realtime/health` then says whether the model is ready.
 
-2. **For pasta**, put both settings in `~/.pasta/saywhat.env` of the user pasta runs as, readable by that user
-   alone. The service `install.sh` makes reads that file, and no install or deploy touches it:
+2. **For pasta**, set both in the environment Pasta is started in, then `pasta restart`:
 
    ```sh
    PASTA_SAYWHAT_URL=wss://<machine>.<tailnet>.ts.net:8443/v1/realtime
    PASTA_SAYWHAT_TOKEN=<the token>
-   ```
-
-   ```sh
-   chmod 600 ~/.pasta/saywhat.env && systemctl --user restart pasta
    ```
 
 The microphone shows on the Mine, Everyone and pot pages, never on a shared item's page, and only over HTTPS
@@ -374,7 +326,7 @@ are drawn.
 | `src/dictate.ts` | dictation: the socket that passes the page's microphone to saywhat, and its settings |
 | `src/web/` | the page: `index.html`, `app.css` (pasta's own styles, on top of tofu's), `app.ts`, and `render.ts` for Markdown and code |
 | `api.json` | the methods as callers may count on them, kept by `tests/contract.test.ts` |
-| `scripts/` | `install.sh` for a server; `deploy.sh` and its receiver for the setup described below |
+| `scripts/` | `update.ts` updates and rolls back an installation; `local-kit.ts` tries Pasta against a Space Monkey folder |
 
 The page is made to be usable from its first response. It carries its own styles (tofu's and pasta's, bundled
 into one sheet at startup) and the scratchpad's contents, so the paste box and the newest item need nothing more. The script comes in two pieces: a small one that makes
@@ -401,8 +353,3 @@ The same port also takes spacemonkey's own `POST /rpc` (`{"method": "list", "par
 them directly. `api.json` says what each method takes and gives, and who may call it: it is what to write a
 client from, and a test fails if a change would stop one working (see "An API that only grows" in
 spacemonkey's README).
-
-### Deploying from the machine you develop on
-
-When pasta runs under its own user on the same machine as your checkout, `scripts/deploy.sh` sends a commit
-across and restarts it. Its one-time setup, and the rules agents follow when they deploy, are in `AGENTS.md`.

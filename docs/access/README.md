@@ -13,11 +13,9 @@ PASTA_CORE_PORT. Keep the local dependency in the scratch copy only.
 
 ## Installation and recovery
 
-On Windows use the local account and `pasta web link` or the
+Use the local Windows account and `pasta web link` or the
 [private tailnet administrator link](../../README.md#private-tailnet-access-on-windows).
-On Linux the operator sets PASTA_ADMIN to a trusted lowercase login and PASTA_URL to the canonical
-page origin. Use a trusted identity proxy that strips incoming identity headers and supplies
-the real login. Keep both listeners on loopback. Only the page may be proxied. Use HTTPS
+Keep both listeners on loopback. Only the page may be proxied. Use HTTPS
 except for a local 127.0.0.1 trial. Recover access by replacing the administrator login and
 restarting. No visitor claims the site. Never enable a test identity provider on a live site.
 

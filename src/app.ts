@@ -1,7 +1,7 @@
 // The HTTP side, on the page port spacemonkey opens: the page, written here for its first drawing, the API the
 // page and Shortcuts use, and a few plain routes for curl. What each of them does is a method in methods.ts;
 // only an upload and a download, which a call cannot carry, are done here.
-// Linux uses the identity from Tailscale Serve. Windows requires a private browser sign-in as well.
+// windows.ts adds the private browser sign-in on top of the identity Tailscale gives each request.
 import { basename, join } from "node:path";
 import { type AppDef, type Caller, type Core, open, RpcError, type RouteCtx, tailscaleIdentity } from "spacemonkey";
 import { bundleCss, iconSvg, themeEarly } from "tofu/server";
@@ -384,7 +384,7 @@ export function pastaDef(settings: Settings): AppDef {
         CREATE TABLE IF NOT EXISTS text_requests(person TEXT,pot TEXT,request TEXT,id TEXT,PRIMARY KEY(person,pot,request));
       `);
       else if(core.db.query("SELECT 1 FROM sqlite_master WHERE name='managed_pots'").get()) {
-        throw Error("Restore the trusted PASTA_ADMIN before opening managed pots.");
+        throw Error("Restore the administrator before opening managed pots.");
       }
       if(core.def.permissions?.manage?.creator) core.db.exec(`
         CREATE TABLE IF NOT EXISTS pot_creators(
