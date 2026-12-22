@@ -5,7 +5,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { open, run, type Running, start } from "spacemonkey";
-import { pastaDef } from "./pasta.ts";
+import { testDef } from "./pasta.ts";
 import { type Saywhat, saywhatFrom } from "../src/dictate.ts";
 
 const TOKEN = "sw_secret_for_pasta_0123456789";
@@ -56,7 +56,7 @@ const saywhat: Saywhat = { url: fakeUrl, token: TOKEN };
 
 beforeAll(async () => {
   dir = mkdtempSync(join(tmpdir(), "pasta-dictate-"));
-  const def = pastaDef({ dataDir: join(dir, "data"), saywhat });
+  const def = testDef({ dataDir: join(dir, "data"), saywhat });
   const io = { out: () => {}, err: () => {} };
   expect(await run(def, ["setup"], io, { home: join(dir, "home") })).toBe(0);
   app = await start(def, join(dir, "home"), { port: 0, pagePort: 0, log: () => {} });
@@ -160,7 +160,7 @@ test("the microphone follows the setting: with saywhat set up it is beside the b
 
 test("without saywhat there is no microphone and nothing at /api/dictate; a shared thing's page never has one", async () => {
   const bare = mkdtempSync(join(tmpdir(), "pasta-dictate-"));
-  const off = await open(pastaDef({ dataDir: bare }), bare);
+  const off = await open(testDef({ dataDir: bare }), bare);
   const html = await (await off.fetch(new Request("http://pasta.test/"))).text();
   expect(html).not.toContain("tofu-dictate");
   expect(html).not.toContain("__MIC__");
@@ -170,7 +170,7 @@ test("without saywhat there is no microphone and nothing at /api/dictate; a shar
   rmSync(bare, { recursive: true, force: true });
 
   const on = mkdtempSync(join(tmpdir(), "pasta-dictate-"));
-  const withMic = await open(pastaDef({ dataDir: on, saywhat }), on);
+  const withMic = await open(testDef({ dataDir: on, saywhat }), on);
   const add = await withMic.fetch(new Request("http://pasta.test/all", { method: "POST", body: "shared words" }));
   const id = /\/api\/items\/([a-z0-9]+)\/raw/.exec(await add.text())![1]!;
   const linked = (await (await withMic.fetch(new Request(`http://pasta.test/api/items/${id}`, { method: "PATCH", body: JSON.stringify({ slug: "spoken" }) }))).json()) as { item: { slug: string } };

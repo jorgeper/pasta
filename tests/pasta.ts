@@ -6,7 +6,7 @@ import { pastaDef as def } from "../src/app.ts";
 import { Pasta, type Settings } from "../src/methods.ts";
 import type { Store } from "../src/store.ts";
 
-export const pastaDef = (settings: Settings): AppDef => ({ ...def(settings), identify: tailscaleIdentity("member", { nobody: "guest" }) });
+export const testDef = (settings: Settings): AppDef => ({ ...def(settings), identify: tailscaleIdentity("member", { nobody: "guest" }) });
 
 export interface App {
   fetch(req: Request, server?: { timeout(req: Request, seconds: number): void }): Promise<Response>;
@@ -16,6 +16,6 @@ export interface App {
 
 /** Pasta with no ports, keeping things in `dataDir`. */
 export async function createApp(dataDir: string, publicUrl?: string, linkBase?: string): Promise<App> {
-  const opened = await open(pastaDef({ dataDir, url: publicUrl, link: linkBase }), dataDir);
+  const opened = await open(testDef({ dataDir, url: publicUrl, link: linkBase }), dataDir);
   return { fetch: opened.fetch, close: opened.stop, store: new Pasta({ dataDir }).store(opened.core.db) };
 }

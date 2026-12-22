@@ -51,8 +51,7 @@ const EXT: Record<string, string> = {
   "text/csv": "csv",
 };
 
-/** The package.json nearest above `file`: the package that file belongs to. */
-/** Who is asking, as pasta sees them: a login for a person Tailscale names, none for anyone else. */
+/** Who is asking, as pasta sees them: a login for a person who is signed in, none for anyone else. */
 export interface Who {
   login: string | null;
   name: string | null;
@@ -71,7 +70,7 @@ export interface Settings {
   maxMb?: number;
   /** One person's own installation: its administrator may make pots for themselves in Administration. */
   personal?: boolean;
-  /** How people are signed in, as Administration names it. */
+  /** How people are signed in, as Administration names it. Without one, it is the kit's sign-in link. */
   provider?: string;
   /** Where saywhat is, for dictation; without it the page has no microphone. */
   saywhat?: Saywhat | null;
@@ -91,6 +90,11 @@ export class Pasta {
     this.maxBytes = (settings.maxMb ?? 100) * 1024 * 1024;
   }
 
+  /** Whether pots are managed: with an administrator, Administration says who may do what in each pot. */
+  get managed(): boolean {
+    return Boolean(this.settings.admin);
+  }
+
   /** The store, in the database the core opened. */
   store(db: Database): Store {
     // Reopening the same app definition after a restart gives us a new database handle.
@@ -103,7 +107,7 @@ export class Pasta {
   }
 
   /**
-   * Who a caller is. Only a person Tailscale names has a login; a device with no user, a request from this
+   * Who a caller is. Only a person who is signed in has a login; a device with no user, a request from this
    * machine, an agent and the owner have none, and so see the common scratchpad only.
    */
   who(caller: Caller | null, db: Database): Who {
@@ -148,7 +152,7 @@ export class Pasta {
   /** Tells everyone who can see one of these owners' things to look again. */
   tell(db: Database, emit: (event: object, to?: { person: string }) => void, ...owners: string[]): void {
     const people = new Set<string>();
-    if(this.settings.admin) {
+    if(this.managed) {
       for(const owner of new Set(owners)) {
         const recipients=this.audience(db,owner);
         if(!recipients) emit({type:"change"});
@@ -298,7 +302,7 @@ export function methods(pasta: Pasta): Table {
       async run(ctx, input) {
         if (input.text.length === 0) throw new RpcError("invalid", "nothing was sent");
         const owner = ownerOf(ctx, input);
-        if(pasta.settings.admin && potOf(owner) && !asText(new TextEncoder().encode(input.text)) && !ctx.allowed("items.upload",potOf(owner)!)) throw new RpcError("forbidden","File uploads are disabled.");
+        if(pasta.managed && potOf(owner) && !asText(new TextEncoder().encode(input.text)) && !ctx.allowed("items.upload",potOf(owner)!)) throw new RpcError("forbidden","File uploads are disabled.");
         const item = await pasta.take(ctx.db, owner, new TextEncoder().encode(input.text), "text/plain", input.name ? cleanName(input.name) : null);
         changed(ctx, owner);
         return item;
@@ -476,7 +480,7 @@ export function methods(pasta: Pasta): Table {
         const store = pasta.store(ctx.db);
         if (ctx.caller.kind === "owner") return store.pots();
         const me = pasta.who(ctx.caller, ctx.db);
-        return me.login ? store.pots(me.login).filter(p=>!pasta.settings.admin||ctx.allowed("items.read",p.name)) : [];
+        return me.login ? store.pots(me.login).filter(p=>!pasta.managed||ctx.allowed("items.read",p.name)) : [];
       },
       show: (pots: Pot[]) => (pots.length === 0 ? "No pots yet." : pots.map(potLine).join("\n")),
     }),
@@ -574,7 +578,7 @@ export function methods(pasta: Pasta): Table {
       show: (r: { deleted: string; tossed: number }) => `Deleted ${r.deleted}${r.tossed ? `, and tossed ${r.tossed}` : ""}.`,
     }),
   };
-  return pasta.settings.admin ? protect(pasta,table,ownerOf) : table;
+  return pasta.managed ? protect(pasta,table,ownerOf) : table;
 }
 
 /** Logins as they are kept: trimmed, lowercase, each once. */

@@ -65,7 +65,7 @@ function read(ctx: Ctx, input: { pot?: string; id?: string; q?: string; limit?: 
 }
 
 export function pasteTools(pasta: Pasta): Table {
-  const binding = (action: Action) => pasta.settings.admin ? {
+  const binding = (action: Action) => pasta.managed ? {
     who: ["agent", "member"], remote: true,
     permissions: [{ action, targets: (ctx: Ctx, i: { pot?: string }) => [i.pot ?? resolve(ctx, action).pot] }],
   } : { who: ["agent"] };

@@ -5,13 +5,13 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { run, type Running, start } from "spacemonkey";
-import { pastaDef } from "./pasta.ts";
+import { testDef } from "./pasta.ts";
 
 let dir: string;
 let app: Running;
 let out: string[];
 let err: string[];
-const def = () => pastaDef({ dataDir: join(dir, "data"), link: "go/pasta" });
+const def = () => testDef({ dataDir: join(dir, "data"), link: "go/pasta" });
 const io = (input?: string) => ({ out: (s: string) => void out.push(s), err: (s: string) => void err.push(s), ...(input === undefined ? {} : { input: async () => input }) });
 /** `pasta <words>`, as the owner on this machine. */
 const pasta = (...words: string[]) => run(def(), words, io(), { home: join(dir, "home"), port: app.port });

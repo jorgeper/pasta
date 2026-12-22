@@ -3,12 +3,12 @@ import { mkdtempSync,rmSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { type Caller, open } from "spacemonkey";
-import { pastaDef } from "./pasta.ts";
+import { testDef } from "./pasta.ts";
 import { enablePersonalPots } from "../src/access.ts";
 
 test("personal pots bind the chosen role to a new pot and its original membership",async()=>{
   const home=mkdtempSync(join(tmpdir(),"personal-pot-"));
-  const def=pastaDef({dataDir:home,admin:"root"});
+  const def=testDef({dataDir:home,admin:"root"});
   const c:Caller={kind:"person",person:{id:"root",role:"member"}};
   let app=await open(def,home);
   const change=(request:object)=>app.core.callNow(c,"admin.change",{request:JSON.stringify(request)});
@@ -49,7 +49,7 @@ test("personal pots bind the chosen role to a new pot and its original membershi
 
 test("roles on managed pots cover page, individual IDs, uploads, bulk operations, retries and restart",async()=>{
   const home=mkdtempSync(join(tmpdir(),"pot-access-"));
-  const def=pastaDef({dataDir:home,admin:"root"});
+  const def=testDef({dataDir:home,admin:"root"});
   let app=await open(def,home);
   const person=(id:string):Caller=>({kind:"person",person:{id,role:"member"}});
   const admin=(data:object)=>app.core.callNow(person("root"),"admin.change",{request:JSON.stringify(data)});

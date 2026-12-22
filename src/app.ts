@@ -86,7 +86,7 @@ export function pastaDef(settings: Settings): AppDef {
    */
   function page(ctx:RouteCtx, store: Store, me: Who, owner: string): Asset {
     const { policy, template } = site!;
-    guard(ctx.core,ctx.caller,owner,"items.read");
+    guard(pasta,ctx.core,ctx.caller,owner,"items.read");
     const all = store.scratchpad(owner);
     const items: Item[] = [];
     let weight = 0;
@@ -98,8 +98,8 @@ export function pastaDef(settings: Settings): AppDef {
     const pot = potOf(owner);
     const common = owner === COMMON;
     const space = pot ?? (common ? "all" : "mine");
-    const pots = me.login ? store.pots(me.login).filter(p=>!ctx.core.def.permissions||ctx.core.allowed(ctx.caller!,"items.read",p.name)).map((p) => ({ name: p.name, title: p.title })) : [];
-    const access = pageAccess(ctx, pot, pots.map(p=>p.name));
+    const pots = me.login ? store.pots(me.login).filter(p=>!pasta.managed||ctx.core.allowed(ctx.caller!,"items.read",p.name)).map((p) => ({ name: p.name, title: p.title })) : [];
+    const access = pageAccess(pasta, ctx, pot, pots.map(p=>p.name));
     const boot = bootJson({ items, partial: items.length < all.length, space, pots, access, me: me.login ? me : null, link, dictate: saywhat !== null });
     const first = all[0];
     const preload = first && first.stored === "file" && first.mime.startsWith("image/") ? `<link rel="preload" as="image" href="/api/items/${first.id}/raw">\n` : "";
@@ -153,14 +153,14 @@ export function pastaDef(settings: Settings): AppDef {
   async function take(ctx: RouteCtx, owner: string, req: Request, url: URL, nameFromPath: string | null = null): Promise<Item[]> {
     const {core,caller}=ctx;
     const takeOne = (o: string, bytes: Uint8Array, mime: string, name: string | null) => {
-      guard(core,caller,o,name||!asText(bytes)||mime.startsWith("image/")?"items.upload":"items.createText");
+      guard(pasta,core,caller,o,name||!asText(bytes)||mime.startsWith("image/")?"items.upload":"items.createText");
       return pasta.take(core.db,o,bytes,mime,name);
     };
     const encoder = new TextEncoder();
     const type = req.headers.get("content-type") ?? "";
     if (type.startsWith("multipart/form-data")) {
       const form = await req.formData();
-      if(Array.from(form.values()).some(x=>typeof x!=="string")) guard(core,caller,owner,"items.upload");
+      if(Array.from(form.values()).some(x=>typeof x!=="string")) guard(pasta,core,caller,owner,"items.upload");
       const made: Item[] = [];
       for (const [, value] of form) {
         if (typeof value === "string") {
@@ -219,8 +219,8 @@ export function pastaDef(settings: Settings): AppDef {
       if (method === "GET") {
         const archived = url.searchParams.get("archived") === "1";
         const items = await call("list", { space, archived, q: url.searchParams.get("q") ?? undefined });
-        const access = url.searchParams.has("access") && core.def.permissions
-          ? pageAccess(ctx, potOf(pasta.ownerFor(core.db, me, space)), me.login ? store.pots(me.login).map((p) => p.name) : [])
+        const access = url.searchParams.has("access")
+          ? pageAccess(pasta, ctx, potOf(pasta.ownerFor(core.db, me, space)), me.login ? store.pots(me.login).map((p) => p.name) : [])
           : undefined;
         return json({ items, access });
       }
@@ -309,7 +309,7 @@ export function pastaDef(settings: Settings): AppDef {
         }
         if (potSpace && inPot![2] === "raw") {
           const owner=pasta.ownerFor(core.db,whoIs(ctx),potSpace);
-          guard(core,ctx.caller,owner,"items.read");
+          guard(pasta,core,ctx.caller,owner,"items.read");
           const item = store.latest(owner);
           return item ? raw(store, item, false) : fail(404, "the pot is empty");
         }
@@ -379,7 +379,7 @@ export function pastaDef(settings: Settings): AppDef {
     gate: (req) => pageGate(req, home),
     routes,
     async started(core) {
-      if(settings.admin) core.db.exec(`
+      if(pasta.managed) core.db.exec(`
         CREATE TABLE IF NOT EXISTS managed_pots(name TEXT PRIMARY KEY REFERENCES pots(name) ON DELETE CASCADE);
         CREATE TABLE IF NOT EXISTS text_requests(person TEXT,pot TEXT,request TEXT,id TEXT,PRIMARY KEY(person,pot,request));
       `);

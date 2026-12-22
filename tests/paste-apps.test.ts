@@ -3,14 +3,14 @@ import { rmSync } from "node:fs";
 import { join } from "node:path";
 import { type Caller, open } from "spacemonkey";
 import { enablePersonalPots } from "../src/access.ts";
-import { pastaDef } from "./pasta.ts";
+import { testDef } from "./pasta.ts";
 
 test("an OAuth app sees and uses only the approved pot and actions, including Mine", async () => {
   const home = join(import.meta.dir, "..", "data", crypto.randomUUID());
   const url = "https://pasta.test";
   const resource = url + "/mcp";
   const redirect = "https://client.test/callback";
-  const def = pastaDef({ dataDir: home, admin: "root", url });
+  const def = testDef({ dataDir: home, admin: "root", url });
   enablePersonalPots(def.permissions!);
   let app = await open(def, home);
   const root: Caller = { kind: "person", person: { id: "root", role: "member" } };
