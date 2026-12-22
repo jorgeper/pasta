@@ -30,11 +30,13 @@ body {
   overscroll-behavior: none;
 }
 
+/* The frame is tofu's shell, laid out here: the bar and the paste box stay put and the list scrolls between them. */
 .app {
   position: fixed;
   inset: 0;
   display: flex;
   flex-direction: column;
+  min-height: 0;
 }
 
 .app > :not(.scroll) {

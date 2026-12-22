@@ -18,9 +18,10 @@ __FONT____PRELOAD__<style>__CSS__</style>
 <script type="module" src="/app.js?v=__V__"></script>
 </head>
 <body>
-<div class="app pad" id="app">
-  <!-- Tofu's bar, written here and not drawn by tofu's shell element: it is in the page's first answer, its name
-       is the switch between pots, and its picture is the app's icon, drawn as the live light. -->
+<!-- Tofu's shell, with its bar already written: the bar is in the page's first answer, and the shell keeps a bar
+     that came with the page as it is. Its name is the switch between pots, and its picture is the app's icon,
+     drawn into the page as the live light. -->
+<tofu-shell class="app pad" id="app" name="Pasta" logo="/icon.svg">
   <header class="t-bar compact">
     <div class="t-bar-in">
       __WHO__
@@ -58,7 +59,7 @@ __FONT____PRELOAD__<style>__CSS__</style>
     <div class="t-page t-stack list" id="list"></div>
     <div class="t-empty" id="empty" hidden></div>
   </main>
-</div>
+</tofu-shell>
 <script type="application/json" id="boot">__BOOT__</script>
 <dialog class="full" id="full" aria-label="Full screen"></dialog>
 <div class="drop" id="drop" hidden><div class="drop-in"><svg viewBox="0 0 60 40" width="72" height="48" aria-hidden="true"><path d="M6 14h48v8a24 16 0 0 1-48 0zM2 14h56" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M30 2v9M25 7l5 5 5-5" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Drop it in the pot</span></div></div>

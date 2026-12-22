@@ -22,8 +22,9 @@ do; the command line (`pasta …`), the page (`src/web`) and the tools an agent 
   uploaded files). Try a change in a home of its own: `PASTA_HOME=<scratch folder>`, with ports nothing uses.
 - **The core's port is never published.** Only the page's is, and only by `pasta network`. Never run
   `tailscale` yourself.
-- The bar is written in `src/web/index.html`, not drawn by Tofu's shell element: it is in the page's first
-  answer, its name switches pots and its picture is the live light. Leave it so.
+- The bar is Tofu's shell (`<tofu-shell>` in `src/web/index.html`) with its bar already written inside it, the
+  way Tofu takes a bar that comes with the page: it is in the page's first answer, its name switches pots and
+  its picture is the live light. Everything inside the bar is one of Tofu's parts (`.t-brand`, `.t-seg`, `.t-btn`).
 - Comments say what a thing is for, in plain sentences.
 
 ## Checks
