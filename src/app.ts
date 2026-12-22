@@ -281,11 +281,11 @@ export function pastaDef(settings: Settings): AppDef {
     const store = pasta.store(core.db);
     const assets = site!.assets;
 
-    // Nobody is signed in: the kit asks only for what `anyone` names, which is what a tab or a home screen draws
-    // the app with.
+    // Nobody is signed in, and the kit asks only for what `anyone` names: what a tab or a home screen draws the
+    // app with.
     if (ctx.caller === null) {
-      const icon = forAnyone(req) ? assets.get(path) : undefined;
-      return icon ? asset(req, icon, "no-cache") : fail(401, "sign in first");
+      const icon = assets.get(path);
+      return icon ? asset(req, icon, "no-cache") : fail(404, "not found");
     }
 
     try {
@@ -351,7 +351,8 @@ export function pastaDef(settings: Settings): AppDef {
     }
   }
 
-  const access = settings.admin ? permissions(pasta, settings.admin) : undefined;
+  // Without an administrator there is nobody to say who may do what, and pots are not managed.
+  const access = pasta.managed ? permissions(pasta) : undefined;
   // On a person's own installation the administrator may make a pot for themselves in Administration.
   if (access && settings.personal) enablePersonalPots(access);
 

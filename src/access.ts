@@ -30,14 +30,14 @@ export function pageAccess(pasta:Pasta, {core,caller}:RouteCtx, pot:string|null,
   return {actions,moveTo};
 }
 
-export function permissions(pasta:Pasta,admin:string):Permissions {
+/** The administrator, the address and the way people sign in are the kit's to fill in: they are left out. */
+export function permissions(pasta:Pasta):Permissions {
   return {
-    admin,origin:pasta.home?.origin,
     actions:Object.entries(labels).map(([id,label])=>({id,label,resource:"pot"})),
     roles:{"Viewer":["items.read"],"Text author":["items.read","items.createText"]},
-    resources:db=>[{id:local,localOnly:true,label:"Local page and CLI",type:"pot",members:[]},
-      {id:"mine",label:"Mine (each person's own)",type:"pot",members:[admin]},
-      {id:"all",label:"Everyone",type:"pot",members:[admin]},
+    resources:(db,{administrator})=>[{id:local,localOnly:true,label:"Local page and CLI",type:"pot",members:[]},
+      {id:"mine",label:"Mine (each person's own)",type:"pot",members:[administrator]},
+      {id:"all",label:"Everyone",type:"pot",members:[administrator]},
       ...pasta.store(db).pots().map(p=>({id:p.name,localOnly:!db.query("SELECT 1 FROM managed_pots WHERE name=?").get(p.name),label:p.title,type:"pot",members:p.people}))],
     person:(_,id)=>({id,role:"member"}),
     facts(db,c,r,action) {

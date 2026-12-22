@@ -17,7 +17,9 @@ do; the command line (`pasta …`), the page (`src/web`) and the tools an agent 
 - **This repo holds only what is Pasta's own.** Installing, the network, sign-in, start at sign-in, settings,
   the theme and Administration are the kit's. When one of them is not right, it is changed in the kit, never
   copied or patched here.
-- **`bun run standard` says where Pasta departs from the standard.** It says nothing when nothing does.
+- **`bun run standard` says where Pasta departs from the standard.** It finds nothing when nothing does, and
+  says which lines are marked as only naming a word it looks for (one, in `src/detect.ts`). Never mark a line or
+  respell a word to get past it.
 - **Nothing in a trial touches what people pasted.** It lives in `~/.pasta/state/data` (the store and the
   uploaded files). Try a change in a home of its own: `PASTA_HOME=<scratch folder>`, set up with `setup`, with
   ports nothing uses.

@@ -9,6 +9,10 @@ import { open } from "spacemonkey";
 import { pastaDef } from "../src/app.ts";
 import { settingsIn } from "../src/settings.ts";
 
+// The ports are the kit's to read, from the environment first: a shell that set them for a trial is not this test's.
+delete process.env.PASTA_PORT;
+delete process.env.PASTA_PAGE_PORT;
+
 const scratch = () => mkdtempSync(join(tmpdir(), "pasta-signin-"));
 const rpc = (method: string, headers: Record<string, string> = {}) =>
   new Request("http://127.0.0.1:7378/rpc", { method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify({ method, params: {} }) });

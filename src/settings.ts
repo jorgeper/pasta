@@ -24,6 +24,7 @@ const filled = (v: unknown): string | undefined => (typeof v === "string" && v.t
 export function settingsIn(home: string = homeDir("pasta")): Settings {
   const said = loadConfig(home).values.pasta;
   const own: Record<string, unknown> = typeof said === "object" && said !== null ? (said as Record<string, unknown>) : {};
+  // Asked with what Pasta's definition has that bears on it: the definition itself is built from these settings.
   const at = installation({ name: "pasta", port: PORT }, home);
   return {
     admin: at.administrator ?? undefined,

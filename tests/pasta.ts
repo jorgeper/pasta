@@ -6,7 +6,13 @@ import { pastaDef as def } from "../src/app.ts";
 import { Pasta, type Settings } from "../src/methods.ts";
 import type { Store } from "../src/store.ts";
 
-export const testDef = (settings: Settings): AppDef => ({ ...def(settings), identify: tailscaleIdentity("member", { nobody: "guest" }) });
+export function testDef(settings: Settings): AppDef {
+  const made = def(settings);
+  // An app that says who is looking itself is reached in a way the kit does not know, so here the administrator
+  // and the address, which the kit fills in for the installed Pasta, are named.
+  const permissions = made.permissions && { ...made.permissions, admin: settings.admin, origin: settings.url && new URL(settings.url).origin };
+  return { ...made, permissions, identify: tailscaleIdentity("member", { nobody: "guest" }) };
+}
 
 export interface App {
   fetch(req: Request, server?: { timeout(req: Request, seconds: number): void }): Promise<Response>;
