@@ -4,6 +4,8 @@ What changed for the people who use pasta, newest first.
 
 ## Unreleased
 
+## 0.8.0 - 2026-12-22
+
 ### Changed
 
 - A browser that is not signed in is shown how to sign in at whatever page it opened, and is taken back to that page once it is signed in. Before, every page but the first led to the front page, and you had to find your way back. On a tailnet, a device Tailscale names no one for is told so at any page.
