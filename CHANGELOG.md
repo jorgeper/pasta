@@ -4,6 +4,8 @@ What changed for the people who use pasta, newest first.
 
 ## Unreleased
 
+## 0.8.1 - 2026-12-22
+
 ### Fixed
 
 - You are one person to Pasta however you reach it. After switching between this computer only, your tailnet and a Dev Tunnel, Mine, your pots and Administration are still yours. Before, each way in could know you by a different name, and your things looked gone.
