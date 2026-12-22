@@ -38,8 +38,9 @@ It exists to replace emailing things to yourself.
   copies it. The name above the item renames the link or takes it
   away. The link opens a page with that one item on it, which can be copied and downloaded but not changed.
 - **Live.** Every open page updates the moment something changes on another device.
-- **Settings.** The gear in the bar: light, dark or auto (what the device says), kept in that browser, and the
-  versions of pasta, tofu and spacemonkey that are running. `pasta versions` prints the same.
+- **Settings.** The gear in the bar opens the settings every Space Monkey app has: light, dark or what the
+  device says, kept in that browser; the versions and the build that are running; Administration, for the
+  administrator; and Sign out. `pasta about` prints the versions.
 - **Dictation.** With [saywhat](https://github.com/jorgeper/saywhat) set up (see "Dictation" below), a
   microphone beside the paste box types what you say into it, at the cursor, as you speak, in English or
   Spanish. Nothing is sent until you send it.
@@ -108,7 +109,8 @@ pasta token create helper          # prints an access token, once
 ```
 
 - Over stdio, on the same machine: run `pasta mcp` with the token in `PASTA_MCP_TOKEN`.
-- Over HTTP, on the same machine: `POST http://127.0.0.1:7377/mcp` with `Authorization: Bearer <token>`.
+- Over HTTP, on the same machine: `POST http://127.0.0.1:<port>/mcp` with `Authorization: Bearer <token>`, where
+  `<port>` is `[core] port` in `~/.pasta/config.toml`.
 
 `pasta token list` and `pasta token revoke helper` are the rest of it.
 
@@ -163,7 +165,7 @@ One setting says how the page is reached, and that decides how you sign in:
 
 | `pasta network …` | The page is at | You sign in with |
 |---|---|---|
-| `local` (to begin with) | `http://127.0.0.1:7378`, on this computer only | a link from `pasta web link`: it works once, within five minutes, and that browser stays signed in |
+| `local` (to begin with) | an address on this computer only, which `pasta web link` prints | that link: it works once, within five minutes, and that browser stays signed in |
 | `tailscale` | `https://pasta.<tailnet>.ts.net`, from any of your devices | nothing more: Tailscale says who you are |
 | `dev-tunnel` | the tunnel's address | the same link, made for that address |
 

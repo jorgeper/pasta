@@ -4,10 +4,6 @@ What changed for the people who use pasta, newest first.
 
 ## Unreleased
 
-Pasta is now installed, reached and signed in to the way every Space Monkey app is. Coming from an earlier
-Pasta: stop it, remove its Startup shortcuts and its `bin` folder from your Path, then run
-`bun src/main.ts install` in a clone and `pasta network tailscale`. What you pasted stays where it was.
-
 ### Added
 
 - Install Pasta with `bun src/main.ts install`. It runs from a copy in `~/.pasta`, starts again when you sign in to Windows, and `pasta install main`, `pasta install release` and `pasta rollback` change which build runs. Installing saves your data first when a build changes how it is stored.
@@ -20,6 +16,7 @@ Pasta: stop it, remove its Startup shortcuts and its `bin` folder from your Path
 
 ### Changed
 
+- Pasta is now installed, reached and signed in to the way every Space Monkey app is. Coming from an earlier Pasta: stop it, remove its Startup shortcuts and its `bin` folder from your Path, then run `bun src/main.ts install` in a clone and `pasta network tailscale`. What you pasted is kept where it was. On the tailnet it is filed under your Windows account name and you are now known by your Tailscale login, so Mine looks empty and your pots are not yours until it is filed under the new name; no command of Pasta's does that.
 - On your tailnet you are signed in by Tailscale alone, with no link to open first, and each person has a Mine pot under their Tailscale login. On this computer alone, `pasta web link` signs a browser in, as before. A device with no user is no longer let in to the Everyone pot.
 - Connected apps are approved at one address, the page's own. An app approved at the other address is connected again.
 - Pasta looks like the other apps again: it is on Tofu 0.33.0.
@@ -32,7 +29,7 @@ Pasta: stop it, remove its Startup shortcuts and its `bin` folder from your Path
 - Pasta no longer installs on Linux. The install and deploy scripts for a Linux server are gone. A Linux installation keeps working on the version it has.
 - `pasta doctor`, the updater (`scripts/update.ts`) and `pasta web link tailnet` are gone: `pasta install`, `pasta status` and `pasta network` take their place.
 - The theme choice and the versions in Pasta's own settings page, and the `versions` command and tool: the kit's settings and `pasta about` say the same.
-- `PASTA_PORT` no longer names the page's port. The ports are in `config.toml`, where installing writes them.
+- `PASTA_DATA`, `PASTA_LINK`, `PASTA_MAX_MB`, `PASTA_SAYWHAT_URL`, `PASTA_SAYWHAT_TOKEN`, `PASTA_URL` and `PASTA_ADMIN` are no longer read from the environment, and `PASTA_PORT` no longer names the page's port. What you pasted is in `~/.pasta/state/data`, Pasta's settings and the ports are in `config.toml`, the saywhat token is in `.env`, and `pasta network` sets the address and the administrator.
 
 ## 0.7.0-rc.3 - 2026-12-19
 

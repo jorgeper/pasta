@@ -22,7 +22,7 @@ setting or roll back the code and the matching backup together.
 ## On a personal installation
 
 Open Pasta, signed in as its administrator, in the browser you use for Daemon. Apps are approved at the
-page's one address: the HTTPS one on a tailnet, `http://127.0.0.1:7378` otherwise. Use it for both
+page's one address: the HTTPS one on a tailnet or through a Dev Tunnel, the one on this computer otherwise. Use it for both
 discovery and MCP calls. Approvals and tokens are specific to that address, so an app approved before the
 network setting was changed is connected again.
 

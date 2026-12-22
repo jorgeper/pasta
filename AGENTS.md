@@ -19,7 +19,8 @@ do; the command line (`pasta …`), the page (`src/web`) and the tools an agent 
   copied or patched here.
 - **`bun run standard` says where Pasta departs from the standard.** It says nothing when nothing does.
 - **Nothing in a trial touches what people pasted.** It lives in `~/.pasta/state/data` (the store and the
-  uploaded files). Try a change in a home of its own: `PASTA_HOME=<scratch folder>`, with ports nothing uses.
+  uploaded files). Try a change in a home of its own: `PASTA_HOME=<scratch folder>`, set up with `setup`, with
+  ports nothing uses.
 - **The core's port is never published.** Only the page's is, and only by `pasta network`. Never run
   `tailscale` yourself.
 - The bar is Tofu's shell (`<tofu-shell>` in `src/web/index.html`) with its bar already written inside it, the
@@ -51,6 +52,6 @@ They read this table. Change a row by hand when it is wrong.
 | After making a worktree | `bun install --frozen-lockfile` |
 | Check a change | `bun run typecheck`, then the nearest test file |
 | Check before landing | `bun run typecheck`, then `bun test`, then `bun run standard` |
-| Try a change | `bun src/main.ts install` in the worktree: this computer then runs the worktree's files as they are. `pasta install main` puts `main` back when the try is over. To try without touching the installed Pasta: `PASTA_HOME=<scratch folder> PASTA_PORT=<free port> bun src/main.ts serve --as you`, then open `http://127.0.0.1:<that port + 1>` |
+| Try a change | `bun src/main.ts install` in the worktree: this computer then runs the worktree's files as they are. `pasta install main` puts `main` back when the try is over. To try without touching the installed Pasta, in a new scratch folder: `PASTA_HOME=<scratch folder> bun src/main.ts setup`, then `PASTA_HOME=<scratch folder> PASTA_PORT=<free port> bun src/main.ts serve --as you`, then open `http://127.0.0.1:<that port + 1>` |
 | Version is kept in | the tag, `package.json` and the heading in `CHANGELOG.md` |
 | Release | push the tag `vX.Y.Z` and make the GitHub release with that version's changelog section as its notes; nothing is built: the tag is what `pasta install release` installs |
