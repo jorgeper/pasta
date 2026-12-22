@@ -9,7 +9,7 @@
         "highlight.js": "^11.12.0",
         "marked": "^18.3.0",
         "saywhat": "github:jorgeper/saywhat#v0.2.0",
-        "spacemonkey": "github:jorgeper/spacemonkey#v0.12.0",
+        "spacemonkey": "github:jorgeper/spacemonkey#v0.13.0",
         "tofu": "github:jorgeper/tofu#v0.33.0",
         "zod": "^4",
       },
@@ -94,7 +94,7 @@
 
     "saywhat": ["saywhat@github:jorgeper/saywhat#c057b26", { "dependencies": { "spacemonkey": "github:jorgeper/spacemonkey#v0.4.0", "tofu": "github:jorgeper/tofu#v0.8.0", "zod": "^4" }, "bin": { "saywhat": "src/main.ts" } }, "jorgeper-saywhat-c057b26", "sha512-mldAkBFjokpTzD1+5Wzbd7kUaJ++wUR7YId2JnXfqGJz51/qTiV80Uo2XarkT5x1ZCBA5upF7QdevZW199N++A=="],
 
-    "spacemonkey": ["spacemonkey@github:jorgeper/spacemonkey#9f0c03e", { "dependencies": { "@cedar-policy/cedar-wasm": "4.16.0", "@node-oauth/oauth2-server": "5.3.1", "tofu": "github:jorgeper/tofu#v0.33.0", "zod": "^4" }, "bin": { "spacemonkey": "bin/spacemonkey" } }, "jorgeper-spacemonkey-9f0c03e", "sha512-bJg5+srKYssg5Rfj3L4UCwhbOxyTbRMn55pNnm934xBQMoPmr6BpLTFsUwP3jAC4jDTnwpESYlglZzxp3VWLCQ=="],
+    "spacemonkey": ["spacemonkey@github:jorgeper/spacemonkey#7ca8d09", { "dependencies": { "@cedar-policy/cedar-wasm": "4.16.0", "@node-oauth/oauth2-server": "5.3.1", "tofu": "github:jorgeper/tofu#v0.33.0", "zod": "^4" }, "bin": { "spacemonkey": "bin/spacemonkey" } }, "jorgeper-spacemonkey-7ca8d09", "sha512-1Cvw4bzYPIJEmOo+p1pGQ7OpES2Dd0du1bC5CE6zYtZ0FbFSWd69jYt9gp3Lf/xC++AGk8DJk2VJNzdMbxFiOA=="],
 
     "tofu": ["tofu@github:jorgeper/tofu#29b1e5a", {}, "jorgeper-tofu-29b1e5a", "sha512-67OuME13yOCicZI7hizJ4HTtrVjZQ7QGaFQbXFOlM17NTL9hZHNvaOe+lxr8A2WwGYc1x0fdayBDDe0E5FRhTg=="],
 
