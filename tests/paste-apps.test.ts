@@ -3,7 +3,7 @@ import { rmSync } from "node:fs";
 import { join } from "node:path";
 import { type Caller, open } from "spacemonkey";
 import { enablePersonalPots } from "../src/access.ts";
-import { pastaDef } from "../src/app.ts";
+import { pastaDef } from "./pasta.ts";
 
 test("an OAuth app sees and uses only the approved pot and actions, including Mine", async () => {
   const home = join(import.meta.dir, "..", "data", crypto.randomUUID());

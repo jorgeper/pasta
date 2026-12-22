@@ -5,7 +5,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { open, run, type Running, start } from "spacemonkey";
-import { pastaDef } from "../src/app.ts";
+import { pastaDef } from "./pasta.ts";
 import { type Saywhat, saywhatFrom } from "../src/dictate.ts";
 
 const TOKEN = "sw_secret_for_pasta_0123456789";

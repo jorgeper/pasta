@@ -3,7 +3,7 @@ import { expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createApp } from "../src/app.ts";
+import { createApp } from "./pasta.ts";
 
 test("the page starts at tofu's full motion, a person's own choice is applied before it is drawn, and pasta's own motion follows it", async () => {
   const dir = mkdtempSync(join(tmpdir(), "pasta-test-"));
@@ -22,22 +22,19 @@ test("the page starts at tofu's full motion, a person's own choice is applied be
   rmSync(dir, { recursive: true, force: true });
 });
 
-test("the settings are in the page: a theme choice, and the versions of pasta, tofu and spacemonkey that are installed", async () => {
+test("the gear is in the page, and the settings it opens are the kit's: no theme choice or versions of pasta's own", async () => {
   const dir = mkdtempSync(join(tmpdir(), "pasta-test-"));
   const app = await createApp(dir);
   const html = await (await app.fetch(new Request("http://pasta.test/"))).text();
   expect(html).toMatch(/<button[^>]*id="settings"[^>]*>/);
-  for (const choice of ["system", "light", "dark"]) expect(html).toContain(`data-theme-choice="${choice}"`);
-  // A library's version is the tag it is pinned to.
+  for (const gone of ["data-theme-choice", "settings-page", "__VERSION_", "__ADMIN__", "__ICON_LINKS__"]) expect(html).not.toContain(gone);
+  // What the kit's settings say is running comes from its own `about`.
+  const about = await app.fetch(new Request("http://pasta.test/rpc", { method: "POST", headers: { "content-type": "application/json", "tailscale-user-login": "ana@example.com" }, body: JSON.stringify({ method: "about", params: {} }) }));
   const pkg = (await Bun.file(join(import.meta.dir, "..", "package.json")).json()) as { version: string; dependencies: Record<string, string> };
-  const said = (name: string) => new RegExp(`id="v-${name}">([^<]*)<`).exec(html)![1];
-  expect(said("pasta")).toBe(pkg.version);
-  expect(pkg.dependencies.tofu).toEndWith(`#v${said("tofu")}`);
-  // A local checkout or an exact Git commit reports the version from the installed manifest.
-  const kit = pkg.dependencies.spacemonkey!;
-  if (kit.startsWith("file:") || /#[a-f0-9]{40}$/.test(kit)) expect(said("spacemonkey")).toBe((await Bun.file(join(import.meta.dir, "..", "node_modules", "spacemonkey", "package.json")).json()).version);
-  else expect(kit).toEndWith(`#v${said("spacemonkey")}`);
-  expect(html).not.toContain("__VERSION_");
+  const said = ((await about.json()) as { result: { name: string; version: string; kit: string; look: string } }).result;
+  expect(said).toMatchObject({ name: "pasta", version: pkg.version });
+  expect(pkg.dependencies.spacemonkey).toEndWith(`#v${said.kit}`);
+  expect(pkg.dependencies.tofu).toEndWith(`#v${said.look}`);
   app.close();
   rmSync(dir, { recursive: true, force: true });
 });

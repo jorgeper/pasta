@@ -4,21 +4,34 @@ What changed for the people who use pasta, newest first.
 
 ## Unreleased
 
+Pasta is now installed, reached and signed in to the way every Space Monkey app is. Coming from an earlier
+Pasta: stop it, remove its Startup shortcuts and its `bin` folder from your Path, then run
+`bun src/main.ts install` in a clone and `pasta network tailscale`. What you pasted stays where it was.
+
 ### Added
 
-- On Windows, sign in once more after this update. Your browser then stays signed in across restarts and updates for up to 90 days since its last use. Use `pasta web sessions` and `pasta web revoke <id>` to sign out a device.
-
-- On Windows, use Pasta over your private tailnet from another device or connect Daemon to a pot over HTTPS. A separate administrator link tied to your Tailscale login lets you approve apps.
+- Install Pasta with `bun src/main.ts install`. It runs from a copy in `~/.pasta`, starts again when you sign in to Windows, and `pasta install main`, `pasta install release` and `pasta rollback` change which build runs. Installing saves your data first when a build changes how it is stored.
+- `pasta network tailscale` puts the page on your tailnet under a name of its own, with nothing to set up by hand. `pasta network local` and `pasta network dev-tunnel` are the other two ways to reach it.
+- Settings opens over the page, with Appearance, About (the versions and the build that is running), Administration for the administrator, and Sign out. Language is its first page.
+- Connect Daemon to a pot over HTTPS on your tailnet.
+- Keep Pasta's own settings in `~/.pasta/config.toml` under `[pasta]`: what shared links start with, the largest upload, and where saywhat is.
 - In Connected apps, use Edit to correct a callback or change the pots and permissions a client can request. After a change, reconnect the app.
 - In a chat that supports MCP Apps, browse and search pastes or edit a draft before approving it. You can give a connected app access to your own Mine pot or Everyone, one pot at a time.
 
 ### Changed
 
+- On your tailnet you are signed in by Tailscale alone, with no link to open first, and each person has a Mine pot under their Tailscale login. On this computer alone, `pasta web link` signs a browser in, as before. A device with no user is no longer let in to the Everyone pot.
+- Connected apps are approved at one address, the page's own. An app approved at the other address is connected again.
+- Pasta looks like the other apps again: it is on Tofu 0.33.0.
+- A shared link opens for people who are signed in, and no longer for anyone who can reach the page.
 - Look for Pasta’s tilted clipboard and tomato on gold in browser tabs, on your home screen and beside the pot name.
 
 ### Removed
 
-- Pasta no longer installs on Linux. The install and deploy scripts for a Linux server are gone, and the `pasta` command now runs on Windows only. A Linux installation keeps working on the version it has.
+- Pasta no longer installs on Linux. The install and deploy scripts for a Linux server are gone. A Linux installation keeps working on the version it has.
+- `pasta doctor`, the updater (`scripts/update.ts`) and `pasta web link tailnet` are gone: `pasta install`, `pasta status` and `pasta network` take their place.
+- The theme choice and the versions in Pasta's own settings page, and the `versions` command and tool: the kit's settings and `pasta about` say the same.
+- `PASTA_PORT` no longer names the page's port. The ports are in `config.toml`, where installing writes them.
 
 ## 0.7.0-rc.3 - 2026-12-19
 

@@ -1,13 +1,12 @@
 import { forget, protect } from "./access.ts";
 // What pasta can do, said once. Each method here is a call from the page's API, a command (`pasta list`) and,
 // where agents may call it, an MCP tool. Who may call each is decided here and nowhere else:
-//   member  a person Tailscale names: their own scratchpad, and Everyone's
-//   guest   whoever reaches the page with no login (a tagged device, a program on this machine): Everyone's only
+//   member  a person the kit's sign-in names: their own scratchpad, and Everyone's
+//   guest   a person with no login, where a sign-in lets one in (the kit's own never does): Everyone's only
 //   agent   whoever holds an access token: Everyone's only, and only to add and to read
 //   owner   the command line on this machine: everything, and `--for <login>` to act on a person's scratchpad
 import type { Database } from "bun:sqlite";
-import { existsSync, readFileSync } from "node:fs";
-import { basename, dirname, isAbsolute, join } from "node:path";
+import { basename, isAbsolute, join } from "node:path";
 import { type Caller, type Ctx, method, RpcError, type Table } from "spacemonkey";
 import { z } from "zod";
 import type { Saywhat } from "./dictate.ts";
@@ -52,33 +51,7 @@ const EXT: Record<string, string> = {
   "text/csv": "csv",
 };
 
-/** The versions of pasta and of the two libraries it stands on. */
-const Versions = z.object({ pasta: z.string(), tofu: z.string(), spacemonkey: z.string() });
-export type Versions = z.infer<typeof Versions>;
-
 /** The package.json nearest above `file`: the package that file belongs to. */
-function manifestAbove(file: string): { version?: string; dependencies?: Record<string, string> } {
-  for (let dir = dirname(file); dir !== dirname(dir); dir = dirname(dir)) {
-    const manifest = join(dir, "package.json");
-    if (existsSync(manifest)) return JSON.parse(readFileSync(manifest, "utf8")) as { version?: string; dependencies?: Record<string, string> };
-  }
-  return {};
-}
-
-let known: Versions | null = null;
-/**
- * Pasta's version is its own package.json's. A library's is the tag pasta pins it to (`…/tofu#v0.4.0`), which
- * is what a release is called; a library taken from a folder, while it is being changed, has no tag, and gives
- * the version its own package.json says.
- */
-export function versions(): Versions {
-  if (known) return known;
-  const own = manifestAbove(import.meta.path);
-  const of = (name: string, entry: string): string =>
-    /#v(\d+\.\d+\.\d+\S*)$/.exec(own.dependencies?.[name] ?? "")?.[1] ?? manifestAbove(Bun.resolveSync(entry, import.meta.dir)).version ?? "unknown";
-  return (known = { pasta: own.version ?? "unknown", tofu: of("tofu", "tofu/server"), spacemonkey: of("spacemonkey", "spacemonkey") });
-}
-
 /** Who is asking, as pasta sees them: a login for a person Tailscale names, none for anyone else. */
 export interface Who {
   login: string | null;
@@ -86,15 +59,20 @@ export interface Who {
 }
 
 export interface Settings {
+  /** The administrator's login. With one, pots can be managed in Administration and given to connected apps. */
   admin?: string;
   /** Where everything pasted is kept: `pasta.db` and `blobs/`. */
   dataDir: string;
-  /** The full HTTPS address the page is served at, when it is known. */
+  /** The address the page is reached at, as the network setting gives it, when it is known. */
   url?: string;
   /** What a shared link starts with, such as `go/pasta`. */
   link?: string;
   /** The largest single upload, in MB. */
   maxMb?: number;
+  /** One person's own installation: its administrator may make pots for themselves in Administration. */
+  personal?: boolean;
+  /** How people are signed in, as Administration names it. */
+  provider?: string;
   /** Where saywhat is, for dictation; without it the page has no microphone. */
   saywhat?: Saywhat | null;
 }
@@ -266,13 +244,6 @@ export function methods(pasta: Pasta): Table {
 
   const table:Table = {
     ...pasteTools(pasta),
-    versions: method({
-      about: "The versions of pasta and of tofu and spacemonkey, which it is built on.",
-      who: ["member", "guest", "agent"],
-      output: Versions,
-      run: () => versions(),
-      show: (v: Versions) => `pasta ${v.pasta}\ntofu ${v.tofu}\nspacemonkey ${v.spacemonkey}`,
-    }),
 
     list: method({
       about: "What is in a pot, newest first, or in its pantry (the archive).",
@@ -327,7 +298,7 @@ export function methods(pasta: Pasta): Table {
       async run(ctx, input) {
         if (input.text.length === 0) throw new RpcError("invalid", "nothing was sent");
         const owner = ownerOf(ctx, input);
-        if(ctx.access && potOf(owner) && !asText(new TextEncoder().encode(input.text)) && !ctx.allowed("items.upload",potOf(owner)!)) throw new RpcError("forbidden","File uploads are disabled.");
+        if(pasta.settings.admin && potOf(owner) && !asText(new TextEncoder().encode(input.text)) && !ctx.allowed("items.upload",potOf(owner)!)) throw new RpcError("forbidden","File uploads are disabled.");
         const item = await pasta.take(ctx.db, owner, new TextEncoder().encode(input.text), "text/plain", input.name ? cleanName(input.name) : null);
         changed(ctx, owner);
         return item;
@@ -505,7 +476,7 @@ export function methods(pasta: Pasta): Table {
         const store = pasta.store(ctx.db);
         if (ctx.caller.kind === "owner") return store.pots();
         const me = pasta.who(ctx.caller, ctx.db);
-        return me.login ? store.pots(me.login).filter(p=>!ctx.access||ctx.allowed("items.read",p.name)) : [];
+        return me.login ? store.pots(me.login).filter(p=>!pasta.settings.admin||ctx.allowed("items.read",p.name)) : [];
       },
       show: (pots: Pot[]) => (pots.length === 0 ? "No pots yet." : pots.map(potLine).join("\n")),
     }),

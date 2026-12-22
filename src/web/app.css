@@ -745,13 +745,3 @@ pre.raw {
   display: none;
 }
 
-/* ---------- The settings: tofu's groups and rows, in place of the paste box and the list ---------- */
-
-.settings .composer,
-.settings #empty {
-  display: none;
-}
-
-.settings-page {
-  padding-top: var(--t-4);
-}

@@ -1,6 +1,17 @@
 {
   "app": "pasta",
   "methods": {
+    "about": {
+      "about": "The app's version, the versions of what it is built on, and the build it runs.",
+      "who": [
+        "*"
+      ],
+      "tool": "about",
+      "input": {
+        "type": "object",
+        "properties": {}
+      }
+    },
     "add": {
       "about": "Put text in a pot.",
       "who": [
@@ -124,6 +135,34 @@
           "slug"
         ],
         "additionalProperties": false
+      }
+    },
+    "admin.change": {
+      "about": "Apply an administration request as JSON.",
+      "who": [
+        "member"
+      ],
+      "input": {
+        "type": "object",
+        "properties": {
+          "request": {
+            "type": "string",
+            "maxLength": 16000
+          }
+        },
+        "required": [
+          "request"
+        ]
+      }
+    },
+    "admin.inspect": {
+      "about": "Review permissions and interfaces.",
+      "who": [
+        "member"
+      ],
+      "input": {
+        "type": "object",
+        "properties": {}
       }
     },
     "archive": {
@@ -1942,39 +1981,6 @@
           "show",
           "owner",
           "slug"
-        ],
-        "additionalProperties": false
-      }
-    },
-    "versions": {
-      "about": "The versions of pasta and of tofu and spacemonkey, which it is built on.",
-      "who": [
-        "agent",
-        "guest",
-        "member"
-      ],
-      "tool": "versions",
-      "input": {
-        "type": "object",
-        "properties": {}
-      },
-      "output": {
-        "type": "object",
-        "properties": {
-          "pasta": {
-            "type": "string"
-          },
-          "tofu": {
-            "type": "string"
-          },
-          "spacemonkey": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "pasta",
-          "tofu",
-          "spacemonkey"
         ],
         "additionalProperties": false
       }

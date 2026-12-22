@@ -4,7 +4,7 @@
   <img src="docs/pasta.png" alt="Pasta clipboard with red noodles and a tomato on gold" width="128" height="128">
 </p>
 
-A scratchpad for your own devices, served over [Tailscale](https://tailscale.com). Paste text, an image or a
+A scratchpad for your own devices, reached over [Tailscale](https://tailscale.com). Paste text, an image or a
 file on your laptop and copy it on your phone, or the other way round. No accounts and no cloud: it runs on a
 machine of yours, and being on your tailnet is the only key.
 
@@ -85,7 +85,7 @@ pasta link <id>                    # give it a shared link, and print it
 pasta help                         # all of them
 ```
 
-The command line has no Tailscale login, so it works on the Everyone pot. It is the owner's, though, and the
+The command line has no login, so it works on the Everyone pot. It is the owner's, though, and the
 owner alone may add `--for you@example.com` to work on a person's Mine pot, and `--space <pot>` to work on any
 other pot.
 
@@ -124,8 +124,7 @@ another paste, switch between Preview and Raw, copy or download it, or prepare a
 return text. The views bundle tofu locally and talk only to the host, not to the standalone page.
 
 To connect a chat app to Mine, Everyone or a managed pot, [grant one pot through Administration](docs/access/README.md#interactive-pastes).
-An existing local agent token remains limited to Everyone. The standard Bun install applies the
-Space Monkey patch for interactive results and editing connected apps.
+An existing local agent token remains limited to Everyone.
 
 ### iPhone shortcuts
 
@@ -141,106 +140,82 @@ The page can also be put on the home screen (Share, *Add to Home Screen*).
 
 ## Installing it
 
-Pasta runs on Windows. Needs [Bun](https://bun.sh). Use a dedicated installation clone. Add its `bin` directory to your user Path once.
-In PowerShell, from the root of that clone, run
+Pasta runs on Windows. With [Bun](https://bun.sh), Git and, to reach it from your other devices,
+[Tailscale](https://tailscale.com) on the computer, in a clone of this repository:
 
-```powershell
-bun install --frozen-lockfile
-pasta setup
-pasta start
-pasta doctor
-pasta web link
+```sh
+bun install
+bun src/main.ts install      # a copy in ~/.pasta/app, started, with the command `pasta`
 ```
 
-Open the private link on this computer within five minutes. It works once. Signing in again
-replaces the previous local session.
-The signed-in Windows user is the administrator. Both the page (127.0.0.1 on port 7378)
-and core (port 7377) listen only on this computer. Data lives under `~/.pasta/state/data`.
+What runs is that copy, never the clone. It starts again when you sign in to Windows. After that, from anywhere:
 
-To [create a pot for yourself and connect an app](docs/access/README.md#on-a-personal-windows-installation),
-open Settings → Administration → Pots. Choose your role under **Create for myself**.
-
-Use `pasta status`, `pasta stop`, `pasta start` or `pasta restart` from any directory.
-Pasta runs as your user. Start it again after a restart of Windows.
-
-### Private tailnet access on Windows
-
-By default only this PC can open the page. Tailscale gives it an HTTPS address that only your devices can
-reach. HTTPS matters: browsers let a page read and write the clipboard only on a secure address. Your tailnet
-needs MagicDNS and HTTPS certificates turned on (DNS, in the admin console). To use HTTPS, set the full machine name
-of your Pasta node in `~/.pasta/config.toml`. Replace the example below with the actual
-lower-case name, without a scheme, port or slash.
-
-```toml
-[web]
-tailnet_host = "pasta.example.ts.net"
+```sh
+pasta help                   # everything it can do
+pasta web link               # a link that signs a browser on this computer in to the page
+pasta network tailscale      # put the page on your tailnet, under a name of its own
+pasta install main           # the newest `main` of the clone
+pasta install release        # the newest release
+pasta rollback               # back to the build before, with the data as it was
+pasta stop                   # and `start`, `restart`, `status`
 ```
 
-Run `pasta restart`, then `pasta doctor`. Use Tailscale Serve on that node to forward HTTPS
-on port 443 to the page at `http://127.0.0.1:7378`. Never publish the core on port 7377 or
-use Funnel. Check that the HTTPS page asks you to sign in before generating a link.
+### Reaching it, and who you are
 
-- For your scratchpad, run `pasta web link tailnet`. Anyone who redeems the link gets your
-  scratchpad and pot permissions, but cannot administer Pasta or approve apps.
-- For Administration and app approval, run `pasta web link tailnet --admin <your-tailscale-login>`.
-  Only that login can redeem it. In the same browser, [check Connected apps](docs/access/README.md#on-a-personal-windows-installation)
-  and connect from Daemon using Pasta's HTTPS base address, without `/admin` or `/mcp`.
-  Select one pot and approve only the actions you need. Switching from a local connection
-  requires fresh consent. Keep the same HTTPS address across updates.
+One setting says how the page is reached, and that decides how you sign in:
 
-Open each private link within five minutes. A new link replaces the unused tailnet link.
-Each device needs a Tailscale user identity. A session stays tied to the login that redeemed
-the link. Up to eight HTTPS sessions can coexist. A ninth replaces the oldest.
-Remove `tailnet_host` and restart
-to stop accepting tailnet visits, then turn off that node's Serve proxy.
+| `pasta network …` | The page is at | You sign in with |
+|---|---|---|
+| `local` (to begin with) | `http://127.0.0.1:7378`, on this computer only | a link from `pasta web link`: it works once, within five minutes, and that browser stays signed in |
+| `tailscale` | `https://pasta.<tailnet>.ts.net`, from any of your devices | nothing more: Tailscale says who you are |
+| `dev-tunnel` | the tunnel's address | the same link, made for that address |
 
-### Managing signed-in browsers on Windows
+`pasta network tailscale` gives Pasta a small Tailscale device of its own, so it has its own name. The first
+time, it prints an address to open in a browser to add that device to your tailnet; run the command again
+afterwards. Your tailnet needs MagicDNS and HTTPS certificates turned on (DNS, in the admin console). HTTPS
+matters: browsers let a page read and write the clipboard only on a secure address.
 
-Sign in once per browser after upgrading from a version that kept sessions in memory.
-Then bookmark the regular page address. Local and tailnet sign-ins, including administrator
-access, survive restarts and updates. Each expires after 90 days of inactivity. If you
-clear cookies, switch browsers or change the address, open a fresh link.
+On a tailnet each person has a Mine pot under their Tailscale login. With the sign-in link there is one
+person, the Windows account Pasta was installed by. Switching between the two changes the name your things are
+filed under, so what was in Mine before the switch is not shown after it.
 
-On the Windows PC, run `pasta web sessions` to see each browser's ID, access level
-and last use. To sign out a lost device, run `pasta web revoke <id>` with its ID.
-Use `pasta web revoke --all` to sign out every browser, including the local one.
-Approved app connections are separate and remain connected.
+`pasta web sessions` lists the browsers the link signed in, and `pasta web revoke <id>` signs one out.
+Settings has **Sign out** for the browser you are in.
 
-### Updating Windows Pasta
+Whoever installed Pasta is its administrator: Settings → Administration has the pots that connected apps may
+use, the apps themselves, the audit and diagnostics. To
+[create a pot for yourself and connect an app](docs/access/README.md#on-a-personal-installation), open
+Administration → Pots.
 
-From the installation clone, `bun scripts/update.ts --branch main` fetches the branch from
-origin, checks out its commit, installs dependencies and restarts Pasta. Substitute the
-branch you want to try. Only versions with Windows support can be installed. The updater
-requires the default data directory for your Pasta home. Use `--list` to see tags and
-backups, a tag or `--latest` to install a release, and `--rollback` to put back the code
-and data saved before the last update. Changes since the update are set aside under
-`~/.pasta/backups` and disappear from the running app. Keep these backups private.
+### Where things are kept
+
+Everything is in `~/.pasta`: the installed code (`app`, and `app.previous` for `pasta rollback`), what was
+pasted (`state/data`: `pasta.db` and `blobs/`), settings (`config.toml`), the owner's token (`.env`),
+backups and logs. Installing saves the data first when a build changes the store's tables.
 
 ## Settings
 
-Settings come from the environment Pasta is started in:
+The ports, the network and the administrator are written by the commands above. Pasta's own settings go in the
+`[pasta]` section of `~/.pasta/config.toml`; run `pasta restart` after changing one:
 
-| | default | |
-|---|---|---|
-| `PASTA_PORT` | `7378` | the page's port on this computer: the one to publish |
-| `PASTA_CORE_PORT` | `7377` | the port the command line and agents use, on this machine only: never publish it |
-| `PASTA_DATA` | `~/.pasta/state/data` | where everything pasted is kept (`pasta.db` and `blobs/`) |
-| `PASTA_MAX_MB` | `100` | the largest single upload |
-| `PASTA_LINK` | the page's address | what shared links start with, e.g. `go/pasta` |
-| `PASTA_HOME` | `~/.pasta` | the owner's token (`.env`), the lock and the log |
-| `PASTA_SAYWHAT_URL` | none | saywhat's stream, for dictation: `ws://127.0.0.1:8093/v1/realtime`, or `wss://<machine>.<tailnet>.ts.net:8443/v1/realtime`. Without it, no microphone |
-| `PASTA_SAYWHAT_TOKEN` | none | the access token pasta opens that stream with; it never reaches the page |
+```toml
+[pasta]
+link = "go/pasta"                                 # what shared links start with; default: the page's address
+max_mb = 100                                      # the largest single upload
+saywhat_url = "ws://127.0.0.1:8093/v1/realtime"   # saywhat's stream, for dictation; without it, no microphone
+```
 
-Both ports listen on 127.0.0.1 only; Tailscale publishes the page's.
+The access token Pasta opens saywhat's stream with is a secret, so it goes in `~/.pasta/.env`, as
+`PASTA_SAYWHAT_TOKEN=…`. It never reaches the page.
 
-To work on Pasta itself: `bun install --frozen-lockfile` in a clone, then `bun test` runs the tests and
-`bun run typecheck` checks the types.
+To work on Pasta itself, `AGENTS.md` says how. In short: `bun run typecheck`, `bun test`, and
+`bun run standard`, which says where Pasta departs from what every Space Monkey app has.
 
 ### A shorter name
 
 [golink](https://github.com/tailscale/golink) gives a tailnet short links, so `go/pasta` can lead here, and
 `go/pasta/all` to the Everyone pot. golink passes on the rest of the path, so `go/pasta/deploy-checklist`
-reaches a shared item. Set `PASTA_LINK=go/pasta` so that Share copies links in that form.
+reaches a shared item. Set `link = "go/pasta"` under `[pasta]` so that Share copies links in that form.
 
 ### Dictation
 
@@ -259,12 +234,8 @@ never leaves the server.
 
    `https://<machine>.<tailnet>.ts.net:8443/v1/realtime/health` then says whether the model is ready.
 
-2. **For pasta**, set both in the environment Pasta is started in, then `pasta restart`:
-
-   ```sh
-   PASTA_SAYWHAT_URL=wss://<machine>.<tailnet>.ts.net:8443/v1/realtime
-   PASTA_SAYWHAT_TOKEN=<the token>
-   ```
+2. **For pasta**, put the stream's address in `config.toml` (`saywhat_url`, under `[pasta]`) and the token in
+   `~/.pasta/.env` (`PASTA_SAYWHAT_TOKEN=<the token>`), as **Settings** above says, then `pasta restart`.
 
 The microphone shows on the Mine, Everyone and pot pages, never on a shared item's page, and only over HTTPS
 (or on localhost): browsers give a page the microphone nowhere else. If saywhat is down, or the browser is not
@@ -273,18 +244,19 @@ pasta` takes dictation away.
 
 ## What to know
 
-- **Anyone on the tailnet can read and change the Everyone pot**, including devices shared into it. Narrow
-  that with a Tailscale access rule on the `pasta` node if you need to. Requests that come through Tailscale
-  Funnel (the public internet) are refused.
+- **Anyone on the tailnet who has a login can read and change the Everyone pot.** Narrow that with a Tailscale
+  access rule on the `pasta` device if you need to. Requests that come through Funnel (the public internet)
+  are refused.
 - **Your Mine pot is private from other people using the page, not from whoever runs the server**: it is
-  all one database on their disk. Who you are comes from the headers `tailscale serve` adds, so a program on the
-  server itself, which can reach the app without Tailscale, can claim to be anyone. The same goes for a pot.
+  all one database on their disk. On a tailnet, who you are comes from headers Tailscale adds to each request, so
+  a program on the computer itself, which can reach the page without Tailscale, can claim to be anyone. The same
+  goes for a pot.
 - **Anyone in a pot can do anything to what is in it**: shelve it, toss it, or move it to their Mine pot or
   to Everyone. Someone taken out of a pot no longer sees it; what is in it stays for the rest.
 - **A link is not a secret.** Anyone on the tailnet who has one, or guesses its name, can see that item. Only
   items in the Everyone pot can have a link, so nothing private is shared this way. An archived item keeps
   its link. Moving it to another pot, deleting it, or taking the link away ends the link.
-- **A device with no user** (a tagged one) has no Mine pot: it sees Everyone only.
+- **A device with no user** (a tagged one) is let in to nothing.
 - **Coming from a version without private scratchpads**, everything already pasted goes to the first person who
   opens the page after the update.
 - **Shelving keeps, tossing removes.** A password you pasted stays in the pantry until you toss it.
@@ -295,7 +267,7 @@ pasta` takes dictation away.
   same machine only.
 - **Dictation goes through pasta to saywhat, and is not kept by pasta.** What you say is streamed to the
   machine saywhat runs on; only the words you then send become a paste. Anyone who can paste can dictate.
-- **Back up `PASTA_DATA`** if the archive matters to you.
+- **Back up `~/.pasta/state`** if the archive matters to you.
 - **Tailscale device keys expire** unless you turn expiry off for the `pasta` node in the admin console.
 
 ## How it is built
@@ -318,7 +290,8 @@ are drawn.
 
 | | |
 |---|---|
-| `src/main.ts` | the `pasta` command: `serve` is the service, the rest are its commands; settings from the environment |
+| `src/main.ts` | the `pasta` command: `serve` is the service, the rest are its commands |
+| `src/settings.ts` | Pasta's settings, read from its home |
 | `src/methods.ts` | everything pasta can do, each method saying who may call it |
 | `src/app.ts` | the HTTP side: the page, the API, the routes for `curl`, all calling the methods; uploads and downloads |
 | `src/store.ts` | SQLite for items and text, one file on disk per upload |
@@ -326,7 +299,6 @@ are drawn.
 | `src/dictate.ts` | dictation: the socket that passes the page's microphone to saywhat, and its settings |
 | `src/web/` | the page: `index.html`, `app.css` (pasta's own styles, on top of tofu's), `app.ts`, and `render.ts` for Markdown and code |
 | `api.json` | the methods as callers may count on them, kept by `tests/contract.test.ts` |
-| `scripts/` | `update.ts` updates and rolls back an installation; `local-kit.ts` tries Pasta against a Space Monkey folder |
 
 The page is made to be usable from its first response. It carries its own styles (tofu's and pasta's, bundled
 into one sheet at startup) and the scratchpad's contents, so the paste box and the newest item need nothing more. The script comes in two pieces: a small one that makes
@@ -344,7 +316,7 @@ the page work, and the Markdown and code-colouring libraries, fetched afterwards
 | `GET /:slug` | a linked item: a page for a browser, the item itself for anything else; `/:slug/raw` always the item |
 | `DELETE /api/items/:id` | remove it for good |
 | `POST /api/archive-all` | archive the whole pot (`?space=` as above) |
-| `GET /api/me` | who Tailscale says you are |
+| `GET /api/me` | who you are signed in as |
 | `GET /api/events` | a stream that says when anything changed |
 | `GET /api/dictate` | a WebSocket to saywhat's stream, when dictation is set up: audio in, saywhat's events out, unchanged |
 

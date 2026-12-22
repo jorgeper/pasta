@@ -1,24 +1,25 @@
 // The HTTP side, on the page port spacemonkey opens: the page, written here for its first drawing, the API the
 // page and Shortcuts use, and a few plain routes for curl. What each of them does is a method in methods.ts;
 // only an upload and a download, which a call cannot carry, are done here.
-// windows.ts adds the private browser sign-in on top of the identity Tailscale gives each request.
+// Who is looking at the page is the kit's to say, from the network Pasta is set up on; nothing here signs anyone in.
 import { basename, join } from "node:path";
-import { type AppDef, type Caller, type Core, open, RpcError, type RouteCtx, tailscaleIdentity } from "spacemonkey";
+import { type AppDef, type Caller, type Core, RpcError, type RouteCtx } from "spacemonkey";
 import { bundleCss, iconSvg, themeEarly } from "tofu/server";
 import { WORKLET_FILE } from "saywhat/web";
 import pkg from "../package.json" with { type: "json" };
 import { relay } from "./dictate.ts";
-import { guard, pageAccess, permissions } from "./access.ts";
-import { asText, cleanName, fileName, methods, Pasta, type Settings, versions, type Who } from "./methods.ts";
+import { enablePersonalPots, guard, pageAccess, permissions } from "./access.ts";
+import { asText, cleanName, fileName, methods, Pasta, type Settings, type Who } from "./methods.ts";
 import { COMMON, type Item, potOf, pots, type Store, tables } from "./store.ts";
 import { type Lang, langFor, t } from "./i18n.ts";
+import { PORT } from "./settings.ts";
 
 export { SHAPES } from "./methods.ts";
 
 const WEB = join(import.meta.dir, "web");
 
-// Windows serves just these static assets before browser sign-in.
-export const ICON_FILES = new Map([
+// The icons and the manifest: a tab and a home screen ask for them before anyone is signed in.
+const ICON_FILES = new Map([
   ["/manifest.webmanifest", "application/manifest+json"],
   ["/icon.svg", "image/svg+xml"],
   ["/favicon.ico", "image/x-icon"],
@@ -27,11 +28,6 @@ export const ICON_FILES = new Map([
   ["/icon-512.png", "image/png"],
   ["/icon-maskable.png", "image/png"],
 ]);
-export const ICON_LINKS = `<link rel="manifest" href="/manifest.webmanifest">
-<link rel="icon" href="/favicon.ico" type="image/x-icon" sizes="16x16 32x32">
-<link rel="icon" href="/icon.svg" type="image/svg+xml" sizes="any">
-<link rel="apple-touch-icon" href="/apple-touch-icon.png" sizes="180x180">`;
-
 /** The most text the page itself carries for its first drawing; a fuller scratchpad is fetched for the rest. */
 const BOOT_MAX = 256 * 1024;
 
@@ -70,9 +66,9 @@ interface Site {
 }
 
 /**
- * Pasta, as spacemonkey runs it. `url` is the full HTTPS address the page is served at: with it, a request that
- * arrives under any other name (the short `http://pasta/`) or over plain HTTP is sent on to it, as browsers only
- * let a page use the clipboard over HTTPS, and the certificate is for the full name. `link` is what a shared
+ * Pasta, as spacemonkey runs it. `url` is the address the page is reached at: with it, a request that arrives
+ * from off this computer under any other name or over plain HTTP is sent on to it, as browsers only let a page
+ * use the clipboard over HTTPS, and the certificate is for the full name. `link` is what a shared
  * link starts with, such as `go/pasta` when a golink leads here; without it, links start with the page's own
  * address.
  */
@@ -82,11 +78,7 @@ export function pastaDef(settings: Settings): AppDef {
   const saywhat = settings.saywhat ?? null;
   let site: Site | null = null;
 
-  /**
-   * Who is asking. `tailscale serve` names the tailnet user behind each request in headers, and removes any a
-   * client sent itself; spacemonkey reads them. A device with no user (a tagged one), or a request from this
-   * machine that did not come through Tailscale, has no login: it sees the common scratchpad only.
-   */
+  /** Who is asking, as the kit's sign-in named them. Anyone without a login sees the common scratchpad only. */
   const whoIs = (ctx: RouteCtx): Who => pasta.who(ctx.caller, ctx.core.db);
 
   /**
@@ -108,7 +100,7 @@ export function pastaDef(settings: Settings): AppDef {
     const pot = potOf(owner);
     const common = owner === COMMON;
     const space = pot ?? (common ? "all" : "mine");
-    const pots = me.login ? store.pots(me.login).filter(p=>!ctx.core.access||ctx.core.allowed(ctx.caller!,"items.read",p.name)).map((p) => ({ name: p.name, title: p.title })) : [];
+    const pots = me.login ? store.pots(me.login).filter(p=>!ctx.core.def.permissions||ctx.core.allowed(ctx.caller!,"items.read",p.name)).map((p) => ({ name: p.name, title: p.title })) : [];
     const access = pageAccess(ctx, pot, pots.map(p=>p.name));
     const boot = bootJson({ items, partial: items.length < all.length, space, pots, access, me: me.login ? me : null, link, lang, dictate: saywhat !== null });
     const first = all[0];
@@ -131,9 +123,7 @@ export function pastaDef(settings: Settings): AppDef {
         `<button class="t-brand who switch" type="button" popovertarget="places" title="${escapeHtml(t(lang, "Switch pots"))}">${dot}<span class="t-brand-name">${here}</span>${SWAP}</button>` +
         `<div class="t-menu" id="places" popover><div class="t-menu-label">${escapeHtml(t(lang, "Pots"))}</div>${entries}</div>`;
     }
-    const adminHere = ctx.caller?.kind === "person" && ctx.caller.person.data !== "scratchpad-only" && ctx.core.access?.admin(ctx.caller);
     const html = template
-      .replace("__ADMIN__",adminHere?'<a class="t-btn" href="/admin">Administration</a>':"")
       .replace("__BOOT__", () => boot)
       .replace("__PRELOAD__", preload)
       .replace("__WHO__", () => top)
@@ -150,7 +140,6 @@ export function pastaDef(settings: Settings): AppDef {
     const preload = item.stored === "file" && item.mime.startsWith("image/") ? `<link rel="preload" as="image" href="/${item.slug}/raw">\n` : "";
     const html = template
       .replace('class="app pad"', 'class="app pad shared"')
-      .replace("__ADMIN__","")
       .replace("__BOOT__", () => boot)
       .replace("__PRELOAD__", preload)
       .replace("__WHO__", `<a class="t-brand who" href="/">${liveMark(site!.mark, true, lang)}<span class="t-brand-name">Pasta</span></a>`)
@@ -222,7 +211,7 @@ export function pastaDef(settings: Settings): AppDef {
     if (path === "/api/me" && method === "GET") return json(me);
     if (path === "/api/dictate" && method === "GET") {
       if (!saywhat) return fail(404, "dictation is not set up");
-      // Whoever may paste on the page may dictate: a person, named by Tailscale or not.
+      // Whoever may paste on the page may dictate.
       const c = ctx.caller;
       if (c?.kind !== "person" || (c.person.role !== "member" && c.person.role !== "guest")) return fail(403, "not yours to use");
       return ctx.socket(req, relay(saywhat));
@@ -233,7 +222,7 @@ export function pastaDef(settings: Settings): AppDef {
       if (method === "GET") {
         const archived = url.searchParams.get("archived") === "1";
         const items = await call("list", { space, archived, q: url.searchParams.get("q") ?? undefined });
-        const access = url.searchParams.has("access") && core.access
+        const access = url.searchParams.has("access") && core.def.permissions
           ? pageAccess(ctx, potOf(pasta.ownerFor(core.db, me, space)), me.login ? store.pots(me.login).map((p) => p.name) : [])
           : undefined;
         return json({ items, access });
@@ -294,6 +283,18 @@ export function pastaDef(settings: Settings): AppDef {
     const { core } = ctx;
     const store = pasta.store(core.db);
     const assets = site!.assets;
+
+    // Nobody is signed in. The kit shows how at `/` where it signs people in itself; every other page leads there,
+    // and nothing of anyone's is answered. Only what a tab or a home screen draws the app with is given.
+    if (ctx.caller === null) {
+      const reads = method === "GET" || method === "HEAD";
+      const icon = reads && ICON_FILES.has(path) ? assets.get(path) : undefined;
+      if (icon) return asset(req, icon, "no-cache");
+      if (reads && path !== "/" && /\btext\/html\b/.test(req.headers.get("accept") ?? "")) {
+        return new Response(null, { status: 303, headers: { location: "/", "cache-control": "no-store" } });
+      }
+      return fail(401, "sign in first");
+    }
 
     try {
       if (path.startsWith("/api/")) return await api(req, url, path, ctx);
@@ -358,24 +359,26 @@ export function pastaDef(settings: Settings): AppDef {
     }
   }
 
+  const access = settings.admin ? permissions(pasta, settings.admin) : undefined;
+  // On a person's own installation the administrator may make a pot for themselves in Administration.
+  if (access && settings.personal) enablePersonalPots(access);
+
   return {
     name: "pasta",
     version: pkg.version,
     about: "A scratchpad for your own devices: paste text, a picture or a file on one and copy it on another.",
-    // The page's port is the one that is published, and the one PASTA_PORT has always meant. The core's, for the
-    // command line and agents on this machine, is the one before it, and is never published.
-    port: 7277,
-    pagePort: 7278,
-    env: { port: "PASTA_CORE_PORT", pagePort: "PASTA_PORT" },
+    // The core's port, for the command line and agents on this machine; the page's is the one after it.
+    port: PORT,
     store: join(settings.dataDir, "pasta.db"),
+    // The store and the uploaded files are both under the home's state folder, which installing saves and puts back.
+    backup: "state",
     migrations: [tables, pots, `CREATE TABLE paste_requests (
       actor TEXT NOT NULL, request TEXT NOT NULL, digest TEXT NOT NULL, id TEXT NOT NULL,
       PRIMARY KEY(actor, request)
     ) STRICT`],
     maxBody: pasta.maxBytes,
-    permissions:settings.admin?permissions(pasta,settings.admin):undefined,
+    permissions: access,
     methods: methods(pasta),
-    identify: tailscaleIdentity("member", { nobody: "guest" }),
     gate: (req) => pageGate(req, home),
     routes,
     async started(core) {
@@ -397,9 +400,9 @@ export function pastaDef(settings: Settings): AppDef {
   };
 }
 
-// Windows validates both browser addresses itself and never redirects between them.
-export function pageGate(req: Request, home: URL | null): Response | undefined {
-  if (req.headers.has("tailscale-funnel-request")) return fail(403, "never served over Tailscale Funnel");
+/** What is refused or sent elsewhere before anything else is asked: Funnel, another name for the page, another site's request. */
+function pageGate(req: Request, home: URL | null): Response | undefined {
+  if (req.headers.has("tailscale-funnel-request")) return fail(403, "never served over Funnel");
   if (home) {
     const url = new URL(req.url);
     const host = (req.headers.get("x-forwarded-host") ?? req.headers.get("host") ?? url.host).toLowerCase();
@@ -410,19 +413,6 @@ export function pageGate(req: Request, home: URL | null): Response | undefined {
     }
   }
   if (req.method !== "GET" && req.method !== "HEAD" && !sameSite(req)) return fail(403, "cross-site request refused");
-}
-
-export interface App {
-  fetch(req: Request, server?: { timeout(req: Request, seconds: number): void }): Promise<Response>;
-  close(): void;
-  store: Store;
-}
-
-/** Pasta with no ports, keeping things in `dataDir`: what the tests ask. */
-export async function createApp(dataDir: string, publicUrl?: string, linkBase?: string): Promise<App> {
-  const def = pastaDef({ dataDir, url: publicUrl, link: linkBase });
-  const opened = await open(def, dataDir);
-  return { fetch: opened.fetch, close: opened.stop, store: new Pasta({ dataDir }).store(opened.core.db) };
 }
 
 /**
@@ -458,12 +448,9 @@ async function buildSite(): Promise<Site> {
   const fill = (page: string): string =>
     page
     .replaceAll("__V__", version)
-    .replace("__ICON_LINKS__", ICON_LINKS)
     .replace("__EARLY__", () => EARLY.code)
     .replace("__FONT__", words ? `<link rel="preload" as="font" type="font/woff2" href="${words}" crossorigin>\n` : "")
     .replace("__CSS__", () => css)
-    // The settings say what is running; it does not change while this is.
-    .replace(/__VERSION_([A-Z]+)__/g, (_, name: string) => escapeHtml(versions()[name.toLowerCase() as keyof ReturnType<typeof versions>] ?? ""))
     // Each of tofu's icons is drawn into the page here, so it is there before the script that would draw it.
     .replace(/(<tofu-icon\b[^>]*\bname="([a-z-]+)"[^>]*>)<\/tofu-icon>/g, (_, open: string, name: string) => `${open}${iconSvg(name as Parameters<typeof iconSvg>[0])}</tofu-icon>`);
   const templates = { en: html("en"), es: html("es") };

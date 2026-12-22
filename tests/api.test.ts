@@ -2,7 +2,8 @@ import { afterAll, beforeAll, expect, test } from "bun:test";
 import { mkdtempSync, rmSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createApp, SHAPES, type App } from "../src/app.ts";
+import { SHAPES } from "../src/app.ts";
+import { type App, createApp } from "./pasta.ts";
 
 let dir: string;
 let app: App;

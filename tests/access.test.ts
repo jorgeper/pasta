@@ -3,7 +3,7 @@ import { mkdtempSync,rmSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { type Caller, open } from "spacemonkey";
-import { pastaDef } from "../src/app.ts";
+import { pastaDef } from "./pasta.ts";
 import { enablePersonalPots } from "../src/access.ts";
 
 test("personal pots bind the chosen role to a new pot and its original membership",async()=>{

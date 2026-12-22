@@ -1,8 +1,9 @@
 // The page. Two views of the same list of things, newest first: the scratchpad and the
 // archive. Pasting anywhere adds a thing; every thing has Copy as its first button.
 // The look, the toast, the dialogs and the icons are tofu's; importing it also sets the theme and draws <tofu-icon>.
-import { applyMotion, ask, askText, copy, getMotion, getTheme, icon, setTheme, type Theme, type TofuDictate, toast } from "tofu";
+import { applyMotion, ask, askText, copy, getMotion, icon, settingsGroup, type TofuDictate, toast } from "tofu";
 import { saywhatSource } from "saywhat/web";
+import { settings } from "spacemonkey/settings";
 
 // Pasta moves at tofu's full setting unless the person has chosen less in this browser. The page says so itself
 // (`data-motion` in index.html); tofu's script, having no choice to apply, takes that away, and this puts it back.
@@ -32,7 +33,7 @@ interface Item {
   slug: string | null;
 }
 
-type View = "pad" | "archive" | "settings";
+type View = "pad" | "archive";
 
 const KINDS: Kind[] = ["text", "link", "markdown", "code"];
 const KIND_NAME: Record<Kind, string> = { text: tr("Text"), link: tr("Link"), markdown: tr("Markdown"), code: tr("Code") };
@@ -185,8 +186,7 @@ function arrived(): void {
 
 /** `told`: the server said something changed, so what is new came from elsewhere. */
 async function load(told = false): Promise<void> {
-  // The settings show nothing of the scratchpad: it is read again on the way back.
-  if (shared || view === "settings") return;
+  if (shared) return;
   const mine = ++loads;
   const wanted = view;
   const q = `?space=${space}${view === "archive" ? `&archived=1&q=${encodeURIComponent(search.value.trim())}` : ""}`;
@@ -1097,14 +1097,10 @@ function oops(words: string): void {
   toast(words, { tone: "bad", ms: 4000 });
 }
 
-// ---------- the views: the scratchpad, the pantry, and the settings
+// ---------- the views: the scratchpad and the pantry
 
 function show(next: View): void {
   view = next;
-  app.classList.toggle("settings", view === "settings");
-  $("settings-page").hidden = view !== "settings";
-  list.hidden = view === "settings";
-  $("settings").setAttribute("aria-pressed", String(view === "settings"));
   items = [];
   for (const have of cards.values()) have.el.remove();
   cards.clear();
@@ -1122,37 +1118,59 @@ function show(next: View): void {
 
 $("tab-pad").addEventListener("click", () => show("pad"));
 $("tab-archive").addEventListener("click", () => show("archive"));
-// The gear opens the settings, and pressed again goes back to the scratchpad.
-$("settings").addEventListener("click", () => show(view === "settings" ? "pad" : "settings"));
-
-// ---------- settings: the theme, kept by tofu in this browser, and what versions are running
-
-function drawTheme(): void {
-  const theme = getTheme();
-  for (const b of $("theme-seg").querySelectorAll<HTMLButtonElement>("button")) b.setAttribute("aria-pressed", String(b.dataset.themeChoice === theme));
-}
-$("theme-seg").addEventListener("click", (e) => {
-  const choice = (e.target as HTMLElement).closest<HTMLButtonElement>("button")?.dataset.themeChoice;
-  if (choice) setTheme(choice as Theme);
-});
-// Tofu says so whenever the theme is chosen, here or in another part of the page.
-addEventListener("tofu-theme", drawTheme);
-drawTheme();
+// ---------- settings: the kit's, with Pasta's one page of its own before them
 
 // The language: Auto (the browser's), English or Spanish. The choice is a cookie, so that the server draws the page
 // in it from the first answer; choosing one draws the page again.
-function drawLang(): void {
+function languagePage(): Node {
   const chosen = chosenLang(document.cookie) ?? "auto";
-  for (const b of $("lang-seg").querySelectorAll<HTMLButtonElement>("button")) b.setAttribute("aria-pressed", String(b.dataset.langChoice === chosen));
+  const seg = document.createElement("div");
+  seg.className = "t-seg small";
+  seg.setAttribute("role", "group");
+  seg.setAttribute("aria-label", tr("Language"));
+  for (const [choice, name] of [["auto", tr("Auto")], ["en", "English"], ["es", "Español"]] as const) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.textContent = name;
+    if (choice !== "auto") b.lang = choice;
+    b.setAttribute("aria-pressed", String(choice === chosen));
+    b.addEventListener("click", () => {
+      if (choice === chosen) return;
+      document.cookie =
+        choice === "auto" ? `${LANG_COOKIE}=; path=/; max-age=0; samesite=lax` : `${LANG_COOKIE}=${choice}; path=/; max-age=${60 * 60 * 24 * 3650}; samesite=lax`;
+      location.reload();
+    });
+    seg.append(b);
+  }
+  const row = document.createElement("div");
+  row.className = "t-row";
+  const name = document.createElement("span");
+  name.className = "t-row-main";
+  name.textContent = tr("Language");
+  row.append(name, seg);
+  return settingsGroup(undefined, [row], tr("Auto follows this browser's language. The choice is kept in this browser."));
 }
-$("lang-seg").addEventListener("click", (e) => {
-  const choice = (e.target as HTMLElement).closest<HTMLButtonElement>("button")?.dataset.langChoice;
-  if (!choice || choice === (chosenLang(document.cookie) ?? "auto")) return;
-  document.cookie =
-    choice === "auto" ? `${LANG_COOKIE}=; path=/; max-age=0; samesite=lax` : `${LANG_COOKIE}=${choice}; path=/; max-age=${60 * 60 * 24 * 3650}; samesite=lax`;
-  location.reload();
+
+// The gear opens the settings. The theme, what is running, Administration and signing out are the kit's pages.
+$("settings").addEventListener("click", async () => {
+  try {
+    const chosen = chosenLang(document.cookie);
+    const sub = chosen === "es" ? "Español" : chosen === "en" ? "English" : tr("Auto");
+    (await settings({ name: "Pasta", groups: [{ pages: [{ name: tr("Language"), icon: "chat", sub, draw: languagePage }] }] })).open();
+  } catch {
+    oops(errorIn(lang, "something went wrong"));
+  }
 });
-drawLang();
+// The kit's row for Administration leads to `./admin`, which from a pot's page (`/pot/<name>`) is not where
+// Administration is. Until the kit names it from the top, the link is put right as it is pressed.
+document.addEventListener(
+  "click",
+  (e) => {
+    const link = (e.target as HTMLElement | null)?.closest?.("a");
+    if (link?.getAttribute("href") === "./admin") link.setAttribute("href", "/admin");
+  },
+  true,
+);
 archiveAll.addEventListener("click", () => {
   archiveAll.disabled = true;
   void change(`/api/archive-all?space=${space}`, "POST").finally(() => { archiveAll.disabled = !can("items.archive"); });

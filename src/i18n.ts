@@ -104,18 +104,10 @@ const ES: Record<string, string> = {
   "Fetching from the pantry…": "Trayendo de la despensa…",
 
   // Settings
-  Appearance: "Apariencia",
-  Theme: "Tema",
   Auto: "Auto",
-  Light: "Claro",
-  Dark: "Oscuro",
-  "Auto follows this device. The choice is kept in this browser.": "Auto sigue a este dispositivo. La elección se guarda en este navegador.",
   Language: "Idioma",
   "Auto follows this browser's language. The choice is kept in this browser.":
     "Auto sigue el idioma de este navegador. La elección se guarda en este navegador.",
-  About: "Acerca de",
-  "The look": "El aspecto",
-  "The service, the command line and the tools": "El servicio, la línea de órdenes y las herramientas",
 
   // What went wrong: the page's own words, and the server's
   Dismiss: "Cerrar",

@@ -23,7 +23,7 @@ export type PageAccess = { actions: ItemAction[]; moveTo: string[] };
 /** Hints for the page only. Every request still checks the live permissions. */
 export function pageAccess({core,caller}:RouteCtx, pot:string|null, destinations:string[]):PageAccess|undefined {
   const access=core.access;
-  if(!access || !caller) return undefined;
+  if(!core.def.permissions || !caller) return undefined;
   const allowed=(action:ItemAction,id:string)=>access.check(caller,action,id,false).allowed;
   const actions=(Object.keys(labels) as ItemAction[]).filter(action=>!pot||allowed(action,pot));
   const moveTo=actions.includes("items.move") ? destinations.filter(id=>allowed("items.read",id)&&allowed("items.move",id)) : [];
@@ -32,7 +32,7 @@ export function pageAccess({core,caller}:RouteCtx, pot:string|null, destinations
 
 export function permissions(pasta:Pasta,admin:string):Permissions {
   return {
-    admin,origin:pasta.home?.origin,provider:"Trusted login proxy",
+    admin,origin:pasta.home?.origin,provider:pasta.settings.provider??"Sign-in link",
     actions:Object.entries(labels).map(([id,label])=>({id,label,resource:"pot"})),
     roles:{"Viewer":["items.read"],"Text author":["items.read","items.createText"]},
     resources:db=>[{id:local,localOnly:true,label:"Local page and CLI",type:"pot",members:[]},
@@ -123,9 +123,9 @@ export function forget(db:Ctx["db"],id:string,person?:string) {
     [person??null,person??null,id]);
 }
 
-export function guard(core:{allowed(c:Caller,a:string,id:string):boolean;access?:unknown},c:Caller|null,owner:string,action:string) {
+export function guard(core:{allowed(c:Caller,a:string,id:string):boolean;def:{permissions?:unknown}},c:Caller|null,owner:string,action:string) {
   const pot=potOf(owner);
-  if(pot&&core.access&&(!c||!core.allowed(c,action,pot))) refused();
+  if(pot&&core.def.permissions&&(!c||!core.allowed(c,action,pot))) refused();
 }
 
 // Bind legacy calls here so Mine, Everyone and owner impersonation keep the same

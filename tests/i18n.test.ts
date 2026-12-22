@@ -2,7 +2,7 @@ import { afterAll, beforeAll, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { type App, createApp } from "../src/app.ts";
+import { type App, createApp } from "./pasta.ts";
 import { errorIn, hasSpanish, langFor, t } from "../src/i18n.ts";
 
 const src = join(import.meta.dir, "..", "src");
@@ -79,6 +79,4 @@ test("the page arrives in the person's language", async () => {
   expect(en).toContain('<html lang="en"');
   expect(en).toContain('placeholder="Throw some pasta in the pot…"');
   expect(en).not.toContain("{{");
-  // The Language buttons are in Settings, each language named in itself.
-  expect(en).toContain('data-lang-choice="es" aria-pressed="false" lang="es">Español</button>');
 });

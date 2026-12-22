@@ -1,23 +1,15 @@
 # Give a connected app access to a pot
 
-Pasta uses [Space Monkey v0.8.0](https://github.com/jorgeper/spacemonkey/tree/v0.8.0).
-Run `bun install --frozen-lockfile` to install the pinned version and apply the bundled patch
-for MCP Apps, Connected apps editing and a second HTTPS issuer for MCP. Remove the patch
-when upgrading to a tag that includes all three changes.
-
-To test changes to Space Monkey locally, run `bun scripts/local-kit.ts <kit-worktree>`
-from the committed Pasta checkout. It verifies the library in a scratch copy and prints
-the folder and both revisions. In that copy run `bun run typecheck`, `bun test` and
-`bun run dev` with fresh PASTA_HOME and PASTA_DATA and unused PASTA_PORT and
-PASTA_CORE_PORT. Keep the local dependency in the scratch copy only.
+Administration, connected apps and the sign-in are Space Monkey's, at the release `package.json` pins.
+Pasta says only which actions there are on a pot, and who is in one.
 
 ## Installation and recovery
 
-Use the local Windows account and `pasta web link` or the
-[private tailnet administrator link](../../README.md#private-tailnet-access-on-windows).
-Keep both listeners on loopback. Only the page may be proxied. Use HTTPS
-except for a local 127.0.0.1 trial. Recover access by replacing the administrator login and
-restarting. No visitor claims the site. Never enable a test identity provider on a live site.
+The administrator is whoever installed Pasta: with the sign-in link, the one account that can ask for a link;
+on a tailnet, the login `pasta network tailscale` wrote as `[admin] login` in `~/.pasta/config.toml`
+([Reaching it, and who you are](../../README.md#reaching-it-and-who-you-are)). Both ports listen on this
+computer only, and only the page is ever published. Recover access by correcting that login and running
+`pasta restart`. No visitor claims the site.
 
 Back up first. Enabling creates six kit tables plus managed_pots and text_requests. Paste sends
 also add a store migration for retry receipts (`paste_requests`), even without Administration.
@@ -27,12 +19,12 @@ created in Administration. Membership and a role are both required. Removing the
 administrator setting after enabling stops startup to protect those pots. Restore that
 setting or roll back the code and the matching backup together.
 
-## On a personal Windows installation
+## On a personal installation
 
-For a tailnet connection, run `pasta web link tailnet --admin <your-tailscale-login>` and
-open the private link in the browser you use for Daemon. The ordinary tailnet link cannot approve
-apps. Use the HTTPS address for both discovery and MCP calls. Local and HTTPS connections
-share the client registration but approvals and tokens are specific to each address.
+Open Pasta, signed in as its administrator, in the browser you use for Daemon. Apps are approved at the
+page's one address: the HTTPS one on a tailnet, `http://127.0.0.1:7378` otherwise. Use it for both
+discovery and MCP calls. Approvals and tokens are specific to that address, so an app approved before the
+network setting was changed is connected again.
 
 1. In Settings → Administration → Pots, use **Create for myself**. Enter a new name
    such as **Demo**, choose **Text author** to read and add text, and press **Create for me**.
@@ -50,7 +42,7 @@ takes an administrator to the registration list. Check an existing entry before 
 one. After correcting the registration or if an approval expired, start a new
 connection from the other app.
 
-Windows stores the initial role in `pot_creators` alongside the membership.
+The initial role is stored in `pot_creators` alongside the membership.
 The browser never receives the local owner's credential.
 
 ## In the browser
@@ -90,7 +82,7 @@ Use a host that supports MCP Apps and confirms writes, such as daemon.
    managed pot's name, such as `demo`. Mine and Everyone are built in; **do not** create or
    edit them in Pots. Neither gives a connected app access by default.
 2. In **Administration → People**, assign **Viewer** to the login for reading, **Text author**
-   for reading and adding, or a custom role for adding alone. On Windows, use **My access**
+   for reading and adding, or a custom role for adding alone. For yourself, use **My access**
    for Mine or Everyone and press **Add Viewer** or **Add Text author**. For a managed pot,
    make the person a member first. Old local pots and agent tokens cannot opt into Mine.
 3. In **Connected apps**, register the client's ID, exact callback, requested actions and
@@ -117,7 +109,7 @@ if the client must not write. Copy, download and question previews depend on hos
 
 ## Optional CLI appendix
 
-Run as local owner in the configured scratch copy. Repeat the resource operation to edit
+Run as the local owner, with `pasta` or `bun src/main.ts` in a clone. Repeat the resource operation to edit
 members. Use remove in place of assign to withdraw a role.
 
 ```powershell
