@@ -87,7 +87,8 @@ The command line has no login, so it works on the Everyone pot. It is the owner'
 owner alone may add `--for you@example.com` to work on a person's Mine pot, and `--space <pot>` to work on any
 other pot.
 
-Pots are made and changed here, and nowhere else:
+A pot that a connected app may be given is made in Administration
+([Give a connected app access to a pot](docs/access/README.md)). Every other pot is made and changed here, and nowhere else:
 
 ```sh
 pasta pot make "Ana & Me" you@github ana@github   # a pot, with the people in it: at /pot/ana-me

@@ -19,6 +19,14 @@ created in Administration. Membership and a role are both required. Removing the
 administrator setting after enabling stops startup to protect those pots. Restore that
 setting or roll back the code and the matching backup together.
 
+## What a role can give
+
+A role gives actions on the things in a pot: reading them, adding text, uploading files, shelving, restoring,
+deleting, moving, links and how a thing is shown. Making a pot, renaming or removing one, and saying who is
+in it are not among them, and no role or connected app can be given them. The administrator does that in
+Administration → Pots, for the pots made there, and the owner does it on the command line (`pasta pot …`)
+for the others. Being in a pot and having a role on it are both needed: neither gives anything alone.
+
 ## On a personal installation
 
 Open Pasta, signed in as its administrator, in the browser you use for Daemon. Apps are approved at the
@@ -47,6 +55,18 @@ The browser never receives the local owner's credential.
 
 ## In the browser
 
+To try this without touching your own Pasta, give it a home of its own, on ports nothing uses:
+
+```sh
+PASTA_HOME=<scratch folder> bun src/main.ts setup
+PASTA_HOME=<scratch folder> PASTA_PORT=<free port> bun src/main.ts serve
+PASTA_HOME=<scratch folder> PASTA_PORT=<free port> bun src/main.ts web link
+```
+
+Open the link it prints: you are the administrator. To look at Pasta as one of the members below, stop it and
+start it again with `serve --as a`: every browser is then `a`, with no sign-in. That is for a trial on this
+computer only, never for a Pasta other people can reach.
+
 1. As administrator open Settings → Administration. Check the provider in Overview. Under
    Interfaces open text.add to see its schema, action, command, tool name and granting roles.
 2. Open Pots. Enter Demo and members a, b. Save members. Create Private with member other.
@@ -58,11 +78,18 @@ The browser never receives the local owner's credential.
 ![Role checkboxes](pasta-role.png)
 
 4. In People assign a the contributor role on demo, b Reader on demo, and other the
-   contributor role on private. Use Preview to check each. As other paste a synthetic
-   marker in Private. Sign in as a and b separately to verify Demo and try Private by URL.
-5. In Connected apps use the client's ID and exact callback, select both actions and
+   contributor role on private. Use Preview to check each.
+5. As a, open `/pot/demo` and paste a synthetic marker: it is saved. A file is refused, because
+   the role has no Upload files. As b, the marker can be read and nothing can be added. As other,
+   Demo is not there at all: a pot you are not in answers as one that does not exist. Private
+   takes other's paste, and neither a nor b can open it by its address. The administrator made
+   both pots and sees nothing in either.
+6. As administrator, in People press Remove on a's role. From a's next request Demo is refused,
+   though a is still in the pot, and a's own Mine is as it was. Assign the role again to give it back.
+7. In Connected apps use the client's ID and exact callback, select both actions and
    only Demo. Register. Start sign-in from your client as a and approve Demo. As b only
-   read should appear. Read Audit after a refusal. Use Revoke on the grant to end access.
+   read should appear. Read Audit after a refusal: it names who was refused what, and never
+   what was pasted. Use Revoke on the grant to end access.
 
 ![Register on a phone](pasta-client.png)
 

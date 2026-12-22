@@ -119,3 +119,37 @@ test("roles on managed pots cover page, individual IDs, uploads, bulk operations
     expect(JSON.stringify(app.core.db.query("SELECT * FROM sm_audit").all())).not.toContain(payload.text);
   }finally{app.stop();rmSync(home,{recursive:true,force:true});}
 });
+
+test("a move is checked at both ends, events reach only those who may read the pot, and a pot is not there for someone outside it",async()=>{
+  const home=mkdtempSync(join(tmpdir(),"pot-ends-"));
+  const def=testDef({dataDir:home,admin:"root"});
+  const app=await open(def,home);
+  const person=(id:string):Caller=>({kind:"person",person:{id,role:"member"}});
+  const admin=(data:object)=>app.core.callNow(person("root"),"admin.change",{request:JSON.stringify(data)});
+  const give=(subject:string,name:string,pot:string,op="assign")=>admin({op,subject,name,resources:[pot]});
+  const ask=(id:string,path:string)=>app.fetch(new Request("http://localhost"+path,{headers:{"tailscale-user-login":id}}));
+  const call=(id:string,m:string,i:object)=>app.core.call(person(id),m,i);
+  try{
+    admin({op:"resource",name:"Demo",members:["a","b"]});
+    admin({op:"resource",name:"Private",members:["a","other"]});
+    admin({op:"role",name:"Mover",actions:["items.read","items.move"]});
+    give("a","Text author","demo");give("a","Mover","demo");give("a","Viewer","private");give("b","Viewer","demo");
+    const made=await call("a","text.add",{pot:"demo",request:crypto.randomUUID(),text:"to be moved"}) as {id:string};
+    // Allowed to move out of Demo is not allowed to move into Private.
+    await expect(call("a","move",{id:made.id,to:"private"})).rejects.toThrow();
+    expect(await call("b","text.list",{pot:"demo"})).toHaveLength(1);
+    // What changed in a pot is told only to those who may read it.
+    const told=(id:string,pot?:string)=>def.permissions!.event!(app.core,person(id),{type:"changed",...(pot?{pot}:{})});
+    expect([told("b","demo"),told("b","private"),told("other","private"),told("other","demo"),told("b")]).toEqual([true,false,false,false,true]);
+    give("other","Viewer","private");
+    expect(told("other","private")).toBe(true);
+    give("a","Mover","private");
+    await call("a","move",{id:made.id,to:"private"});
+    expect(await call("b","text.list",{pot:"demo"})).toHaveLength(0);
+    expect(await call("other","text.read",{pot:"private"})).toMatchObject({text:"to be moved"});
+    // Someone outside a pot is told there is none; the administrator, who made it, sees nothing in it either.
+    expect((await ask("other","/pot/demo")).status).toBe(404);
+    expect((await ask("b","/pot/private")).status).toBe(404);
+    expect((await ask("root","/pot/demo")).ok).toBe(false);
+  }finally{app.stop();rmSync(home,{recursive:true,force:true});}
+});
