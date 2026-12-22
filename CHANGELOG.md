@@ -4,6 +4,8 @@ What changed for the people who use pasta, newest first.
 
 ## Unreleased
 
+## 0.7.0 - 2026-12-22
+
 ### Added
 
 - Install Pasta with `bun src/main.ts install`. It runs from a copy in `~/.pasta`, starts again when you sign in to Windows, and `pasta install main`, `pasta install release` and `pasta rollback` change which build runs. Installing saves your data first when a build changes how it is stored.
