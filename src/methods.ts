@@ -58,11 +58,11 @@ export interface Who {
 }
 
 export interface Settings {
-  /** The administrator's login. With one, pots can be managed in Administration and given to connected apps. */
+  /** The administrator's login, as the kit gives it. With one, pots can be managed in Administration and given to connected apps. */
   admin?: string;
   /** Where everything pasted is kept: `pasta.db` and `blobs/`. */
   dataDir: string;
-  /** The address the page is reached at, as the network setting gives it, when it is known. */
+  /** The address the page is reached at, as the kit gives it for this installation, when it is known. */
   url?: string;
   /** What a shared link starts with, such as `go/pasta`. */
   link?: string;
@@ -70,8 +70,6 @@ export interface Settings {
   maxMb?: number;
   /** One person's own installation: its administrator may make pots for themselves in Administration. */
   personal?: boolean;
-  /** How people are signed in, as Administration names it. Without one, it is the kit's sign-in link. */
-  provider?: string;
   /** Where saywhat is, for dictation; without it the page has no microphone. */
   saywhat?: Saywhat | null;
 }

@@ -1121,19 +1121,6 @@ $("settings").addEventListener("click", async () => {
     oops("something went wrong");
   }
 });
-// The kit's row for Administration leads to `./admin`, which from a pot's page (`/pot/<name>`) is not where
-// Administration is. Until the kit names it from the top (jorgeper/spacemonkey#7), the link is put right before
-// it can be followed: as it is pressed with any button, and as the keyboard reaches it.
-for (const before of ["pointerdown", "focusin", "click"]) {
-  document.addEventListener(
-    before,
-    (e) => {
-      const link = (e.target as HTMLElement | null)?.closest?.("a");
-      if (link?.getAttribute("href") === "./admin") link.setAttribute("href", "/admin");
-    },
-    true,
-  );
-}
 archiveAll.addEventListener("click", () => {
   archiveAll.disabled = true;
   void change(`/api/archive-all?space=${space}`, "POST").finally(() => { archiveAll.disabled = !can("items.archive"); });

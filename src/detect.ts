@@ -19,9 +19,9 @@ const CODE_START =
 const CODE_END = /(;|\{|\}|\)|\(|\[|\],?|=>|->|,|\\)\s*$/;
 const ASSIGN = /^\s*[\w.$[\]'"]+\s*(=|:=|\+=|-=)\s*\S/;
 const CALL = /^\s*[\w.$]+\([^)]*\)\s*;?\s*$/;
-// `systemct[l]` is the one word spelled so: the kit's check reads the plain word in an app's code as a Linux install.
 const SHELL =
-  /^\s*(\$ |sudo |git |npm |npx |bun |bunx |pnpm |yarn |node |deno |curl |wget |ssh |scp |rsync |docker |podman |kubectl |brew |apt |apt-get |pip |pip3 |python3? |cargo |go |make |cd |ls |cat |grep |rg |sed |awk |chmod |chown |mkdir |rm |cp |mv |tar |systemct[l] |journalctl |tailscale |export \w+=|\w+=\S+ \w+)/;
+  // spacemonkey check: not linux. The names of commands people paste, to tell a command from a sentence.
+  /^\s*(\$ |sudo |git |npm |npx |bun |bunx |pnpm |yarn |node |deno |curl |wget |ssh |scp |rsync |docker |podman |kubectl |brew |apt |apt-get |pip |pip3 |python3? |cargo |go |make |cd |ls |cat |grep |rg |sed |awk |chmod |chown |mkdir |rm |cp |mv |tar |systemctl |journalctl |tailscale |export \w+=|\w+=\S+ \w+)/;
 
 export function detect(text: string): Detected {
   const trimmed = text.trim();

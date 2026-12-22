@@ -281,16 +281,11 @@ export function pastaDef(settings: Settings): AppDef {
     const store = pasta.store(core.db);
     const assets = site!.assets;
 
-    // Nobody is signed in. The kit shows how at `/` where it signs people in itself; every other page leads there,
-    // and nothing of anyone's is answered. Only what a tab or a home screen draws the app with is given.
+    // Nobody is signed in: the kit asks only for what `anyone` names, which is what a tab or a home screen draws
+    // the app with.
     if (ctx.caller === null) {
-      const reads = method === "GET" || method === "HEAD";
-      const icon = reads && ICON_FILES.has(path) ? assets.get(path) : undefined;
-      if (icon) return asset(req, icon, "no-cache");
-      if (reads && path !== "/" && /\btext\/html\b/.test(req.headers.get("accept") ?? "")) {
-        return new Response(null, { status: 303, headers: { location: "/", "cache-control": "no-store" } });
-      }
-      return fail(401, "sign in first");
+      const icon = forAnyone(req) ? assets.get(path) : undefined;
+      return icon ? asset(req, icon, "no-cache") : fail(401, "sign in first");
     }
 
     try {
@@ -378,6 +373,7 @@ export function pastaDef(settings: Settings): AppDef {
     methods: methods(pasta),
     gate: (req) => pageGate(req, home),
     routes,
+    anyone: forAnyone,
     async started(core) {
       if(pasta.managed) core.db.exec(`
         CREATE TABLE IF NOT EXISTS managed_pots(name TEXT PRIMARY KEY REFERENCES pots(name) ON DELETE CASCADE);
@@ -397,9 +393,14 @@ export function pastaDef(settings: Settings): AppDef {
   };
 }
 
+/** Whether a request is for one of the icons or the manifest, which are given before anyone is signed in. */
+function forAnyone(req: Request): boolean {
+  return (req.method === "GET" || req.method === "HEAD") && ICON_FILES.has(new URL(req.url).pathname);
+}
+
 /** What is refused or sent elsewhere before anything else is asked: Funnel, another name for the page, another site's request. */
 function pageGate(req: Request, home: URL | null): Response | undefined {
-  if (req.headers.has("tailscale-funnel-request")) return fail(403, "never served over Funnel");
+  if (req.headers.has("tailscale-funnel-request")) return fail(403, "never served over Tailscale Funnel");
   if (home) {
     const url = new URL(req.url);
     const host = (req.headers.get("x-forwarded-host") ?? req.headers.get("host") ?? url.host).toLowerCase();

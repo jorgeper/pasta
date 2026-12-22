@@ -32,7 +32,7 @@ export function pageAccess(pasta:Pasta, {core,caller}:RouteCtx, pot:string|null,
 
 export function permissions(pasta:Pasta,admin:string):Permissions {
   return {
-    admin,origin:pasta.home?.origin,provider:pasta.settings.provider??"Sign-in link",
+    admin,origin:pasta.home?.origin,
     actions:Object.entries(labels).map(([id,label])=>({id,label,resource:"pot"})),
     roles:{"Viewer":["items.read"],"Text author":["items.read","items.createText"]},
     resources:db=>[{id:local,localOnly:true,label:"Local page and CLI",type:"pot",members:[]},
