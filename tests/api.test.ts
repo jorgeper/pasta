@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { SHAPES } from "../src/app.ts";
-import { type App, createApp } from "./pasta.ts";
+import { type App, createApp, ME } from "./pasta.ts";
 
 let dir: string;
 let app: App;
@@ -232,7 +232,7 @@ test("with its full address known, any other name or plain HTTP is sent on to it
 test("the page arrives with the scratchpad in it, newest first", async () => {
   await ask("/api/archive-all", { method: "POST" });
   const boot = async () => JSON.parse(/<script type="application\/json" id="boot">(.*?)<\/script>/s.exec(await (await ask("/")).text())![1]!);
-  expect(await boot()).toEqual({ items: [], partial: false, space: "all", pots: [], me: null, link: null, dictate: false });
+  expect(await boot()).toEqual({ items: [], partial: false, space: "mine", pots: [], me: { login: ME, name: ME }, link: null, dictate: false });
 
   await ask("/api/items", { method: "POST", headers: { "content-type": "text/plain" }, body: "older" });
   await ask("/api/items", { method: "POST", headers: { "content-type": "text/plain" }, body: "</script><script>alert(1)</script> & newer" });
@@ -261,10 +261,10 @@ test("the page arrives with the scratchpad in it, newest first", async () => {
 test("each person has a scratchpad of their own, and there is one everybody shares", async () => {
   const dir3 = mkdtempSync(join(tmpdir(), "pasta-test-"));
   const two = await createApp(dir3);
-  const as = (login: string | null, path: string, init: RequestInit = {}) =>
-    two.fetch(new Request(at + path, { ...init, headers: { ...(init.headers as Record<string, string>), ...(login ? { "tailscale-user-login": login, "tailscale-user-name": login.split("@")[0]! } : {}) } }));
-  const texts = async (login: string | null, q = "") => ((await (await as(login, `/api/items${q}`)).json()) as any).items.map((i: any) => i.text);
-  const add = async (login: string | null, body: string, q = "") =>
+  const as = (login: string, path: string, init: RequestInit = {}) =>
+    two.fetch(new Request(at + path, { ...init, headers: { ...(init.headers as Record<string, string>), "tailscale-user-login": login, "tailscale-user-name": login.split("@")[0]! } }));
+  const texts = async (login: string, q = "") => ((await (await as(login, `/api/items${q}`)).json()) as any).items.map((i: any) => i.text);
+  const add = async (login: string, body: string, q = "") =>
     ((await (await as(login, `/api/items${q}`, { method: "POST", headers: { "content-type": "text/plain" }, body })).json()) as any).items[0].id as string;
 
   const anas = await add("ana@example.com", "ana's secret");
@@ -275,15 +275,13 @@ test("each person has a scratchpad of their own, and there is one everybody shar
   expect(await texts("ana@example.com")).toEqual(["ana's secret"]);
   expect(await texts("ben@example.com")).toEqual(["ben's note"]);
   expect(await texts("Ana@Example.com")).toEqual(["ana's secret"]);
-  // The common one is the same for all, and it is all a device with no login has.
+  // The common one is the same for all.
   expect(await texts("ben@example.com", "?space=all")).toEqual(["for everyone"]);
-  expect(await texts(null)).toEqual(["for everyone"]);
-  expect(await texts(null, "?space=mine")).toEqual(["for everyone"]);
+  expect(await texts("ana@example.com", "?space=all")).toEqual(["for everyone"]);
 
   // Another person's thing is not there, by any route.
   expect((await as("ben@example.com", `/api/items/${anas}`)).status).toBe(404);
   expect((await as("ben@example.com", `/api/items/${anas}/raw`)).status).toBe(404);
-  expect((await as(null, `/api/items/${anas}/raw`)).status).toBe(404);
   expect((await as("ben@example.com", `/api/items/${anas}`, { method: "DELETE" })).status).toBe(404);
   expect((await as("ben@example.com", `/api/items/${anas}/archive`, { method: "POST" })).status).toBe(404);
   expect((await as("ben@example.com", `/api/items/${anas}`, { method: "PATCH", body: JSON.stringify({ space: "mine" }) })).status).toBe(404);
@@ -297,7 +295,6 @@ test("each person has a scratchpad of their own, and there is one everybody shar
   expect(everyone).toContain("for everyone");
   expect(everyone).not.toContain("ben's note");
   expect(everyone).toContain('"space":"all"');
-  expect(await (await as(null, "/")).text()).toContain('"me":null');
   expect(await (await as("ben@example.com", "/raw")).text()).toBe("ben's note");
   expect(await (await as("ben@example.com", "/all/raw")).text()).toBe("for everyone");
   await as("ben@example.com", "/all", { method: "POST", body: "piped to all" });
@@ -312,13 +309,11 @@ test("each person has a scratchpad of their own, and there is one everybody shar
   await as("ben@example.com", `/api/items/${anas}`, { method: "PATCH", body: JSON.stringify({ space: "mine" }) });
   expect(await texts("ben@example.com")).toContain("ana's secret");
   expect(await texts("ana@example.com")).toEqual([]);
-  expect((await as(null, `/api/items/${shared}`, { method: "PATCH", body: JSON.stringify({ space: "mine" }) })).status).toBe(400);
   await as("ben@example.com", "/api/archive-all", { method: "POST" });
   expect(await texts("ben@example.com")).toEqual([]);
   expect((await texts("ana@example.com", "?space=all")).length).toBe(3);
 
   expect(await (await as("ana@example.com", "/api/me")).json()).toEqual({ login: "ana@example.com", name: "ana" });
-  expect(await (await as(null, "/api/me")).json()).toEqual({ login: null, name: null });
   two.close();
   rmSync(dir3, { recursive: true, force: true });
 });
@@ -333,14 +328,14 @@ test("what was pasted before there were private scratchpads goes to the first pe
   old.exec("UPDATE items SET archived = 5 WHERE id = 'bbb'");
   old.close();
   const moved = await createApp(dir4);
-  const list = async (login: string | null, q = "") =>
-    ((await (await moved.fetch(new Request(`${at}/api/items${q}`, { headers: login ? { "tailscale-user-login": login } : {} }))).json()) as any).items.map((i: any) => i.text);
+  const list = async (login: string, q = "") =>
+    ((await (await moved.fetch(new Request(`${at}/api/items${q}`, { headers: { "tailscale-user-login": login } }))).json()) as any).items.map((i: any) => i.text);
   // Until someone is named it is nobody's, and not in the common one.
-  expect(await list(null)).toEqual([]);
+  expect(moved.store.scratchpad("")).toEqual([]);
   expect(await list("first@example.com")).toEqual(["old"]);
   expect(await list("first@example.com", "?archived=1")).toEqual(["old2"]);
   expect(await list("second@example.com")).toEqual([]);
-  expect(await list(null)).toEqual([]);
+  expect(await list("second@example.com", "?space=all")).toEqual([]);
   moved.close();
   // And it stays theirs after a restart.
   const again = await createApp(dir4);
@@ -357,8 +352,8 @@ test("nothing sent is refused", async () => {
 test("a thing on Everyone's scratchpad given a link can be seen by anyone at /<slug>", async () => {
   const dir5 = mkdtempSync(join(tmpdir(), "pasta-test-"));
   const three = await createApp(dir5, undefined, "go/pasta/");
-  const as = (login: string | null, path: string, init: RequestInit = {}) =>
-    three.fetch(new Request(at + path, { ...init, headers: { ...(init.headers as Record<string, string>), ...(login ? { "tailscale-user-login": login } : {}) } }));
+  const as = (login: string, path: string, init: RequestInit = {}) =>
+    three.fetch(new Request(at + path, { ...init, headers: { ...(init.headers as Record<string, string>), "tailscale-user-login": login } }));
   const add = async (body: string, name = "", space = "all") =>
     ((await (await as("ana@example.com", `/api/items?space=${space}${name ? `&name=${name}` : ""}`, { method: "POST", headers: { "content-type": "text/plain" }, body })).json()) as any).items[0].id as string;
   const link = async (id: string, slug: unknown, login = "ana@example.com") =>
@@ -401,21 +396,21 @@ test("a thing on Everyone's scratchpad given a link can be seen by anyone at /<s
   expect(html).toContain("Notes for Tuesday");
   expect(html).toContain('"link":"go/pasta"');
   // A terminal gets the thing itself, and so does /raw.
-  expect(await (await as(null, "/notes-for-tuesday-s-meeting")).text()).toStartWith("# Notes");
-  expect(await (await as(null, "/Standup-Notes/raw")).text()).toBe("Notes for Tuesday's meeting!");
-  expect((await as(null, "/report-q3/raw?download")).headers.get("content-disposition")).toContain("attachment");
-  expect((await as(null, "/nothing-here")).status).toBe(404);
+  expect(await (await as("cai@example.com", "/notes-for-tuesday-s-meeting")).text()).toStartWith("# Notes");
+  expect(await (await as("cai@example.com", "/Standup-Notes/raw")).text()).toBe("Notes for Tuesday's meeting!");
+  expect((await as("cai@example.com", "/report-q3/raw?download")).headers.get("content-disposition")).toContain("attachment");
+  expect((await as("cai@example.com", "/nothing-here")).status).toBe(404);
 
   // Moved to a person's own scratchpad, a thing loses its link.
   await as("ana@example.com", `/api/items/${file}`, { method: "PATCH", body: JSON.stringify({ space: "mine" }) });
-  expect((await as(null, "/report-q3")).status).toBe(404);
+  expect((await as("cai@example.com", "/report-q3")).status).toBe(404);
   expect(((await (await as("ana@example.com", `/api/items/${file}`)).json()) as any).item.slug).toBeNull();
 
   // An archived thing keeps its link; taking the link away ends it.
   await as("ana@example.com", `/api/items/${notes}/archive`, { method: "POST" });
-  expect((await as(null, "/notes-for-tuesday-s-meeting")).status).toBe(200);
+  expect((await as("cai@example.com", "/notes-for-tuesday-s-meeting")).status).toBe(200);
   await link(notes, null);
-  expect((await as(null, "/notes-for-tuesday-s-meeting")).status).toBe(404);
+  expect((await as("cai@example.com", "/notes-for-tuesday-s-meeting")).status).toBe(404);
 
   three.close();
   rmSync(dir5, { recursive: true, force: true });

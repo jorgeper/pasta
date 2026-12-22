@@ -210,7 +210,7 @@ export function pastaDef(settings: Settings): AppDef {
       if (!saywhat) return fail(404, "dictation is not set up");
       // Whoever may paste on the page may dictate.
       const c = ctx.caller;
-      if (c?.kind !== "person" || (c.person.role !== "member" && c.person.role !== "guest")) return fail(403, "not yours to use");
+      if (c?.kind !== "person") return fail(403, "not yours to use");
       return ctx.socket(req, relay(saywhat));
     }
     const space = url.searchParams.get("space") || "mine";

@@ -44,11 +44,11 @@ export function permissions(pasta:Pasta):Permissions {
       if(r.id===local) return {member:c.kind!=="person"||!c.grant,legacy:true};
       if(r.id==="mine"||r.id==="all") {
         const agent=r.id==="all" && c.kind==="agent";
-        const member=c.kind==="person" && c.person.role==="member" && !!c.person.id;
+        const member=c.kind==="person" && !!c.person.id;
         return {member:(action==="items.read"||action==="items.createText") && (agent||member),legacy:agent};
       }
       const managed=!!db.query("SELECT 1 FROM managed_pots WHERE name=?").get(r.id);
-      return {member:c.kind==="person" && c.person.role==="member" && pasta.store(db).inPot(r.id,c.person.id)
+      return {member:c.kind==="person" && pasta.store(db).inPot(r.id,c.person.id)
         && (!c.grant||managed),legacy:!managed};
     },
     event(core,c,event) {

@@ -4,6 +4,10 @@ What changed for the people who use pasta, newest first.
 
 ## Unreleased
 
+### Removed
+
+- The `guest` role is gone from Pasta's API. It stood for a person with no login, and since 0.7.0 nobody could be one: a browser is signed in or is shown how to sign in. Something written against `api.json` that named the role must stop naming it; nothing changes for a person using Pasta.
+
 ## 0.8.1 - 2026-12-22
 
 ### Fixed

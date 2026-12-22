@@ -2,7 +2,6 @@ import { forget, protect } from "./access.ts";
 // What pasta can do, said once. Each method here is a call from the page's API, a command (`pasta list`) and,
 // where agents may call it, an MCP tool. Who may call each is decided here and nowhere else:
 //   member  a person the kit's sign-in names: their own scratchpad, and Everyone's
-//   guest   a person with no login, where a sign-in lets one in (the kit's own never does): Everyone's only
 //   agent   whoever holds an access token: Everyone's only, and only to add and to read
 //   owner   the command line on this machine: everything, and `--for <login>` to act on a person's scratchpad
 import type { Database } from "bun:sqlite";
@@ -105,11 +104,11 @@ export class Pasta {
   }
 
   /**
-   * Who a caller is. Only a person who is signed in has a login; a device with no user, a request from this
-   * machine, an agent and the owner have none, and so see the common scratchpad only.
+   * Who a caller is. Only a person who is signed in has a login; an agent and the owner have none, and so see
+   * the common scratchpad only.
    */
   who(caller: Caller | null, db: Database): Who {
-    const person = caller?.kind === "person" && caller.person.role === "member" ? caller.person : null;
+    const person = caller?.kind === "person" ? caller.person : null;
     const login = person?.id || null;
     if (login && !this.claimed.has(db)) {
       // What was pasted before there were private scratchpads goes to the first person who can be named.
@@ -249,7 +248,7 @@ export function methods(pasta: Pasta): Table {
 
     list: method({
       about: "What is in a pot, newest first, or in its pantry (the archive).",
-      who: ["member", "guest", "agent"],
+      who: ["member", "agent"],
       input: z.object({
         space,
         archived: z.boolean().optional().describe("The pantry instead of the pot."),
@@ -267,7 +266,7 @@ export function methods(pasta: Pasta): Table {
 
     get: method({
       about: "One item, with its text.",
-      who: ["member", "guest", "agent"],
+      who: ["member", "agent"],
       input: z.object({ id }),
       output: Item,
       run: (ctx, input) => found(ctx, input.id),
@@ -275,7 +274,7 @@ export function methods(pasta: Pasta): Table {
 
     raw: method({
       about: "The newest item in a pot as it was pasted, or the one with an id. A file is described, with where to fetch it.",
-      who: ["member", "guest", "agent"],
+      who: ["member", "agent"],
       input: z.object({ id: id.optional(), space, for: forLogin }),
       output: z.string().describe("The text, or a sentence saying what the file is and where to fetch it."),
       run(ctx, input) {
@@ -288,7 +287,7 @@ export function methods(pasta: Pasta): Table {
 
     add: method({
       about: "Put text in a pot.",
-      who: ["member", "guest", "agent"],
+      who: ["member", "agent"],
       changes: true,
       input: z.object({
         text: z.string().describe("The text. On the command line, `-` reads it from standard input."),
@@ -334,7 +333,7 @@ export function methods(pasta: Pasta): Table {
 
     archive: method({
       about: "Shelve an item: out of the pot, into the pantry.",
-      who: ["member", "guest"],
+      who: ["member"],
       changes: true,
       input: z.object({ id }),
       output: Item,
@@ -349,7 +348,7 @@ export function methods(pasta: Pasta): Table {
 
     restore: method({
       about: "Take an item out of the pantry, back into the pot.",
-      who: ["member", "guest"],
+      who: ["member"],
       changes: true,
       input: z.object({ id }),
       output: Item,
@@ -364,7 +363,7 @@ export function methods(pasta: Pasta): Table {
 
     clear: method({
       about: "Shelve everything in a pot.",
-      who: ["member", "guest"],
+      who: ["member"],
       changes: true,
       input: z.object({ space, for: forLogin }),
       output: z.object({ archived: z.number().int().describe("How many were shelved.") }),
@@ -379,7 +378,7 @@ export function methods(pasta: Pasta): Table {
 
     delete: method({
       about: "Toss an item: gone for good, with its file.",
-      who: ["member", "guest"],
+      who: ["member"],
       changes: true,
       input: z.object({ id }),
       output: z.object({ deleted: z.string().describe("The id of the item tossed.") }),
@@ -394,7 +393,7 @@ export function methods(pasta: Pasta): Table {
 
     show: method({
       about: "Say what an item is (code, markdown, link, text…), over what the page would guess. With no `as`, back to the guess.",
-      who: ["member", "guest"],
+      who: ["member"],
       changes: true,
       input: z.object({ id, as: z.string().nullable().optional().describe("What it is, as one lowercase word.") }),
       output: Item,
@@ -411,7 +410,7 @@ export function methods(pasta: Pasta): Table {
 
     move: method({
       about: "Move an item to another pot: Mine, Everyone, or a pot the person is in.",
-      who: ["member", "guest"],
+      who: ["member"],
       changes: true,
       input: z.object({ id, to: z.string().min(1).describe("`mine`, `all`, or the name of a pot."), for: forLogin }),
       output: Item,
@@ -433,7 +432,7 @@ export function methods(pasta: Pasta): Table {
 
     link: method({
       about: "Give an item in the Everyone pot a link anyone on the tailnet can open: named from its first words, or as asked.",
-      who: ["member", "guest"],
+      who: ["member"],
       changes: true,
       input: z.object({ id, name: z.string().optional().describe("The link's name: words and digits joined by dashes.") }),
       output: Item,
@@ -457,7 +456,7 @@ export function methods(pasta: Pasta): Table {
 
     unlink: method({
       about: "Take an item's link away.",
-      who: ["member", "guest"],
+      who: ["member"],
       changes: true,
       input: z.object({ id }),
       output: Item,

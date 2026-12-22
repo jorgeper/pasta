@@ -18,10 +18,12 @@ const pasta = (...words: string[]) => run(def(), words, io(), { home: join(dir, 
 /** The id a command printed first on its last line. */
 const idOf = () => out.at(-1)!.split(" ")[0]!;
 
-/** A request to the page's port, as Tailscale would send it for `login`, or with no login. */
+/** A request to the page's port, as Tailscale would send it for `login`; with none, it is from the tests' own person. */
 const page = (path: string, login: string | null = null, init: RequestInit = {}) =>
   fetch(`http://127.0.0.1:${app.pagePort}${path}`, { ...init, headers: { ...(init.headers as Record<string, string>), ...(login ? { "tailscale-user-login": login } : {}) } });
-const texts = async (login: string | null, q = "") => ((await (await page(`/api/items${q}`, login)).json()) as { items: { text: string }[] }).items.map((i) => i.text);
+const texts = async (login: string, q = "") => ((await (await page(`/api/items${q}`, login)).json()) as { items: { text: string }[] }).items.map((i) => i.text);
+/** What is on Everyone's scratchpad, as the page shows it to a person. */
+const everyone = () => texts("ben@example.com", "?space=all");
 
 beforeAll(async () => {
   dir = mkdtempSync(join(tmpdir(), "pasta-cli-"));
@@ -47,8 +49,8 @@ test("add, list and raw: the owner has no login, so they are about Everyone's sc
   expect(out.at(-1)).toBe("# piped\nin\n");
   expect(await pasta("raw", "--id", first)).toBe(0);
   expect(out.at(-1)).toBe("first words");
-  // The page, with no login, sees the same things: it is the one store.
-  expect(await texts(null)).toEqual(["# piped\nin\n", "first words"]);
+  // The page shows the same things on Everyone's: it is the one store.
+  expect(await everyone()).toEqual(["# piped\nin\n", "first words"]);
   expect(await (await page("/all/raw")).text()).toBe("# piped\nin\n");
 });
 
@@ -56,7 +58,7 @@ test("shelving, restoring, linking and tossing are commands too", async () => {
   await pasta("add", "Deploy checklist");
   const id = idOf();
   expect(await pasta("archive", id)).toBe(0);
-  expect(await texts(null)).not.toContain("Deploy checklist");
+  expect(await everyone()).not.toContain("Deploy checklist");
   expect(await pasta("list", "--archived", "--q", "checklist")).toBe(0);
   expect(out.at(-1)).toStartWith(id);
   expect(await pasta("restore", id)).toBe(0);
@@ -75,7 +77,7 @@ test("shelving, restoring, linking and tossing are commands too", async () => {
   expect(err.at(-1)).toBe("no such pasta");
   expect(await pasta("clear")).toBe(0);
   expect(out.at(-1)).toMatch(/^Shelved \d+\.$/);
-  expect(await texts(null)).toEqual([]);
+  expect(await everyone()).toEqual([]);
 });
 
 test("put keeps a file from this machine, by its whole path", async () => {
@@ -98,11 +100,11 @@ test("the owner alone may act on a person's scratchpad, with --for", async () =>
   const id = idOf();
   expect(await texts("ana@example.com")).toEqual(["for ana only"]);
   expect(await texts("ben@example.com")).toEqual([]);
-  expect(await texts(null)).toEqual([]);
+  expect(await everyone()).toEqual([]);
   expect(await pasta("list", "--for", "ana@example.com")).toBe(0);
   expect(out.at(-1)).toStartWith(id);
   expect(await pasta("move", id, "all")).toBe(0);
-  expect(await texts(null)).toEqual(["for ana only"]);
+  expect(await everyone()).toEqual(["for ana only"]);
   expect(await pasta("move", id, "mine")).toBe(1); // the owner has no scratchpad of their own
   expect(await pasta("move", id, "mine", "--for", "ben@example.com")).toBe(0);
   expect(await texts("ben@example.com")).toEqual(["for ana only"]);
@@ -217,7 +219,7 @@ test("an agent's tools and interactive views reach Everyone's scratchpad and nob
   expect(made).toMatchObject({ text: "from the agent", owner: "" });
   expect(await heard()).toContain("event: change\n");
   await reader.cancel();
-  expect(await texts(null)).toEqual(["from the agent"]);
+  expect(await everyone()).toEqual(["from the agent"]);
   expect((await tool("raw")).text).toBe("from the agent");
   expect(JSON.parse((await tool("list")).text!).map((i: { text: string }) => i.text)).toEqual(["from the agent"]);
 
@@ -242,7 +244,7 @@ test("an agent's tools and interactive views reach Everyone's scratchpad and nob
     (await (await fetch(`http://127.0.0.1:${app.port}/rpc`, { method: "POST", headers: { authorization: `Bearer ${token}` }, body: JSON.stringify({ method, params }) })).json()) as any;
   expect(await rpc("delete", { id: made.id })).toMatchObject({ ok: false, error: { code: "forbidden" } });
   expect(await rpc("put", { path: "/etc/hostname" })).toMatchObject({ ok: false, error: { code: "forbidden" } });
-  expect(await texts(null)).toEqual(["from the agent"]);
+  expect(await everyone()).toEqual(["from the agent"]);
 
   const browse = async (args: object = {}) => (await mcp("tools/call", { name: "paste_browse", arguments: args })).result;
   expect((await browse()).structuredContent).toMatchObject({
@@ -257,12 +259,12 @@ test("an agent's tools and interactive views reach Everyone's scratchpad and nob
     expect((await tool("paste_send", { ...send, pot })).isError).toBe(true);
   }
   expect((await tool("paste_draft", draft)).isError).toBe(false);
-  expect(await texts(null)).toEqual(["from the agent"]);
+  expect(await everyone()).toEqual(["from the agent"]);
   const sent = await tool("paste_send", send);
   expect(sent.isError).toBe(false);
   expect(await tool("paste_send", send)).toEqual(sent);
   expect((await tool("paste_send", { ...send, text: "changed" })).isError).toBe(true);
-  expect(await texts(null)).toEqual(["# Draft", "from the agent"]);
+  expect(await everyone()).toEqual(["# Draft", "from the agent"]);
   expect((await browse({ limit: 1 })).structuredContent.items).toHaveLength(1);
   expect((await browse({ q: "NOTES" })).structuredContent.selected).toMatchObject({ text: draft.text, name: draft.name });
   expect((await browse({ q: "agent" })).structuredContent.selected.id).toBe(made.id);
@@ -278,10 +280,10 @@ test("about says what is running: pasta, and the Space Monkey and Tofu it is bui
   expect(JSON.parse(out.at(-1)!)).toMatchObject({ name: "pasta", version: expect.stringMatching(/^\d+\.\d+\.\d+/), kit: expect.stringMatching(/^\d+\.\d+\.\d+/) });
 });
 
-test("the page's port never takes a token, lets a guest call only what a guest may, and refuses Funnel there too", async () => {
+test("the page's port never takes a token, lets a member call only what a member may, and refuses Funnel there too", async () => {
   const rpc = (method: string, params: object, headers: Record<string, string> = {}) =>
     fetch(`http://127.0.0.1:${app.pagePort}/rpc`, { method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify({ method, params }) });
-  expect(await (await rpc("me", {})).json()).toEqual({ ok: true, result: { kind: "person", id: "", role: "guest" } });
+  expect(await (await rpc("me", {}, { "tailscale-user-login": "ben@example.com" })).json()).toEqual({ ok: true, result: { kind: "person", id: "ben@example.com", role: "member" } });
   expect(await (await rpc("list", {})).json()).toMatchObject({ ok: true });
   expect(await (await rpc("put", { path: "/etc/hostname" })).json()).toMatchObject({ ok: false, error: { code: "forbidden" } });
   expect(await (await rpc("token.create", { name: "sneak" })).json()).toMatchObject({ ok: false, error: { code: "forbidden" } });

@@ -16,7 +16,6 @@
       "about": "Put text in a pot.",
       "who": [
         "agent",
-        "guest",
         "member"
       ],
       "tool": "add",
@@ -168,7 +167,6 @@
     "archive": {
       "about": "Shelve an item: out of the pot, into the pantry.",
       "who": [
-        "guest",
         "member"
       ],
       "input": {
@@ -278,7 +276,6 @@
     "clear": {
       "about": "Shelve everything in a pot.",
       "who": [
-        "guest",
         "member"
       ],
       "input": {
@@ -315,7 +312,6 @@
     "delete": {
       "about": "Toss an item: gone for good, with its file.",
       "who": [
-        "guest",
         "member"
       ],
       "input": {
@@ -349,7 +345,6 @@
       "about": "One item, with its text.",
       "who": [
         "agent",
-        "guest",
         "member"
       ],
       "tool": "get",
@@ -460,7 +455,6 @@
     "link": {
       "about": "Give an item in the Everyone pot a link anyone on the tailnet can open: named from its first words, or as asked.",
       "who": [
-        "guest",
         "member"
       ],
       "input": {
@@ -575,7 +569,6 @@
       "about": "What is in a pot, newest first, or in its pantry (the archive).",
       "who": [
         "agent",
-        "guest",
         "member"
       ],
       "tool": "list",
@@ -710,7 +703,6 @@
     "move": {
       "about": "Move an item to another pot: Mine, Everyone, or a pot the person is in.",
       "who": [
-        "guest",
         "member"
       ],
       "input": {
@@ -1571,7 +1563,6 @@
       "about": "The newest item in a pot as it was pasted, or the one with an id. A file is described, with where to fetch it.",
       "who": [
         "agent",
-        "guest",
         "member"
       ],
       "tool": "raw",
@@ -1603,7 +1594,6 @@
     "restore": {
       "about": "Take an item out of the pantry, back into the pot.",
       "who": [
-        "guest",
         "member"
       ],
       "input": {
@@ -1713,7 +1703,6 @@
     "show": {
       "about": "Say what an item is (code, markdown, link, text…), over what the page would guess. With no `as`, back to the guess.",
       "who": [
-        "guest",
         "member"
       ],
       "input": {
@@ -2010,7 +1999,6 @@
     "unlink": {
       "about": "Take an item's link away.",
       "who": [
-        "guest",
         "member"
       ],
       "input": {

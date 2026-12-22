@@ -60,7 +60,7 @@ test("on a tailnet, Tailscale's word names the person and the login in config.to
     // Administration says how people are signed in, in the kit's words.
     const seen = (await (await app.fetch(new Request("https://pasta.example.ts.net/rpc", { method: "POST", headers: { "content-type": "application/json", "tailscale-user-login": "ana@example.com", host: "pasta.example.ts.net", origin: "https://pasta.example.ts.net" }, body: JSON.stringify({ method: "admin.inspect", params: {} }) }))).json()) as { result?: { provider: string; origin: string } };
     expect(seen.result).toMatchObject({ provider: "Tailscale", origin: "https://pasta.example.ts.net" });
-    // A device Tailscale names nobody for is let in to nothing: there are no guests, and no page to sign in on.
+    // A device Tailscale names nobody for is let in to nothing, and there is no page to sign in on.
     expect((await me()).ok).toBe(false);
     expect((await app.fetch(new Request("http://127.0.0.1:7378/api/items"))).status).toBe(401);
     expect((await app.fetch(new Request("http://127.0.0.1:7378/all", { headers: { accept: "text/html" } }))).status).toBe(401);
