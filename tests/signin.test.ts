@@ -16,7 +16,7 @@ const rpc = (method: string, headers: Record<string, string> = {}) =>
 test("with the kit's sign-in link, nothing of anyone's is answered until a browser is signed in", async () => {
   const home = scratch();
   const settings = settingsIn(home, {});
-  expect(settings).toMatchObject({ admin: userInfo().username.toLowerCase(), provider: "Sign-in link", url: "http://127.0.0.1:7378", dataDir: join(home, "state", "data") });
+  expect(settings).toMatchObject({ admin: userInfo().username.toLowerCase(), url: "http://127.0.0.1:7378", dataDir: join(home, "state", "data") });
   const app = await open(pastaDef(settings), home);
   const get = (path: string, accept = "*/*") => app.fetch(new Request("http://127.0.0.1:7378" + path, { headers: { accept } }));
   try {
@@ -64,13 +64,22 @@ test("on a tailnet, Tailscale's word names the person and the login in config.to
   }
 });
 
-test("pasta's own settings are in the home: [pasta] in config.toml, the token in .env, and the environment first", () => {
+test("pasta's own settings are in the home, [pasta] in config.toml and the token in .env, and the address is read as the kit reads it", () => {
   const home = scratch();
   try {
     writeFileSync(join(home, "config.toml"), '[core]\nport = 4100\n\n[pasta]\nlink = "go/pasta"\nmax_mb = 20\nsaywhat_url = "ws://127.0.0.1:8093/v1/realtime"\n');
     writeFileSync(join(home, ".env"), "PASTA_TOKEN=owner\nPASTA_SAYWHAT_TOKEN=secret\n");
     expect(settingsIn(home, {})).toMatchObject({ link: "go/pasta", maxMb: 20, url: "http://127.0.0.1:4101", saywhat: { url: "ws://127.0.0.1:8093/v1/realtime", token: "secret" } });
-    expect(settingsIn(home, { PASTA_LINK: "go/p", PASTA_MAX_MB: "5", PASTA_PAGE_PORT: "4200" })).toMatchObject({ link: "go/p", maxMb: 5, url: "http://127.0.0.1:4200" });
+    // Pasta's own are not taken from the environment.
+    expect(settingsIn(home, { PASTA_LINK: "go/p", PASTA_MAX_MB: "5" })).toMatchObject({ link: "go/pasta", maxMb: 20 });
+    // The ports are the kit's: the environment first, a value that is no port passed over, and no page port for no core port.
+    expect(settingsIn(home, { PASTA_PAGE_PORT: "4200" }).url).toBe("http://127.0.0.1:4200");
+    expect(settingsIn(home, { PASTA_PORT: "4300" }).url).toBe("http://127.0.0.1:4301");
+    expect(settingsIn(home, { PASTA_PORT: "abc" }).url).toBe("http://127.0.0.1:4101");
+    expect(settingsIn(home, { PASTA_PORT: "0" }).url).toBe("http://127.0.0.1:0");
+    // A host that is not a name is no address, and the page is then the one on this computer.
+    writeFileSync(join(home, "config.toml"), '[network]\nmode = "tailscale"\nhost = "https://pasta.example.ts.net/"\n\n[admin]\nlogin = "ana@example.com"\n\n[pasta]\nmax_mb = "lots"\n');
+    expect(settingsIn(home, {})).toMatchObject({ url: "http://127.0.0.1:7378", maxMb: 100, provider: "Tailscale" });
     // Without a stream to open there is no dictation, whatever token is kept.
     writeFileSync(join(home, "config.toml"), "");
     expect(settingsIn(home, {}).saywhat).toBeNull();
