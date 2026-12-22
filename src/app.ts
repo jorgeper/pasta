@@ -11,7 +11,6 @@ import { relay } from "./dictate.ts";
 import { enablePersonalPots, guard, pageAccess, permissions } from "./access.ts";
 import { asText, cleanName, fileName, methods, Pasta, type Settings, type Who } from "./methods.ts";
 import { COMMON, type Item, potOf, pots, type Store, tables } from "./store.ts";
-import { type Lang, langFor, t } from "./i18n.ts";
 import { PORT } from "./settings.ts";
 
 export { SHAPES } from "./methods.ts";
@@ -59,8 +58,8 @@ interface Asset {
 interface Site {
   assets: Map<string, Asset>;
   mark: string;
-  /** The page, in each of its languages. */
-  templates: Record<Lang, string>;
+  /** The page, before what one answer puts in it. */
+  template: string;
   /** Names tofu's few lines in the page by their hash, so that nothing else written into a page can run. */
   policy: string;
 }
@@ -85,9 +84,8 @@ export function pastaDef(settings: Settings): AppDef {
    * The page, with the scratchpad already in it: the newest thing is drawn, and can be copied, without the page
    * asking for anything more. If the newest is a picture, the browser is told to start fetching it at once.
    */
-  function page(ctx:RouteCtx, store: Store, me: Who, owner: string, lang: Lang): Asset {
-    const { policy } = site!;
-    const template = site!.templates[lang];
+  function page(ctx:RouteCtx, store: Store, me: Who, owner: string): Asset {
+    const { policy, template } = site!;
     guard(ctx.core,ctx.caller,owner,"items.read");
     const all = store.scratchpad(owner);
     const items: Item[] = [];
@@ -102,26 +100,26 @@ export function pastaDef(settings: Settings): AppDef {
     const space = pot ?? (common ? "all" : "mine");
     const pots = me.login ? store.pots(me.login).filter(p=>!ctx.core.def.permissions||ctx.core.allowed(ctx.caller!,"items.read",p.name)).map((p) => ({ name: p.name, title: p.title })) : [];
     const access = pageAccess(ctx, pot, pots.map(p=>p.name));
-    const boot = bootJson({ items, partial: items.length < all.length, space, pots, access, me: me.login ? me : null, link, lang, dictate: saywhat !== null });
+    const boot = bootJson({ items, partial: items.length < all.length, space, pots, access, me: me.login ? me : null, link, dictate: saywhat !== null });
     const first = all[0];
     const preload = first && first.stored === "file" && first.mime.startsWith("image/") ? `<link rel="preload" as="image" href="/api/items/${first.id}/raw">\n` : "";
     // The name in the top bar. For a person with a login it is also the switch between their pots: Mine, Everyone
     // and the ones they share with a few people. A link to the other when there are only two, a menu when there are more.
-    const dot = liveMark(site!.mark, false, lang);
+    const dot = liveMark(site!.mark, false);
     const titles = new Map(pots.map((p) => [p.name, p.title]));
-    const nameOf = (s: string): string => titles.get(s) ?? placeName(s, lang);
+    const nameOf = (s: string): string => titles.get(s) ?? placeName(s);
     const here = escapeHtml(nameOf(space));
     let top: string;
     if (!me.login) top = `<span class="t-brand who">${dot}<span class="t-brand-name">Pasta</span></span>`;
     else if (pots.length === 0) {
-      top = `<a class="t-brand who switch" href="${common ? "/" : "/all"}" title="${escapeHtml(t(lang, common ? "Everyone's pot. Switch to yours" : "Your pot. Switch to Everyone"))}">${dot}<span class="t-brand-name">${here}</span>${SWAP}</a>`;
+      top = `<a class="t-brand who switch" href="${common ? "/" : "/all"}" title="${common ? "Everyone&#39;s pot. Switch to yours" : "Your pot. Switch to Everyone"}">${dot}<span class="t-brand-name">${here}</span>${SWAP}</a>`;
     } else {
       const entries = ["mine", "all", ...pots.map((p) => p.name)]
         .map((s) => `<a class="t-menu-item" href="${escapeHtml(placePath(s))}"${s === space ? ' aria-current="page"' : ""}>${escapeHtml(nameOf(s))}</a>`)
         .join("");
       top =
-        `<button class="t-brand who switch" type="button" popovertarget="places" title="${escapeHtml(t(lang, "Switch pots"))}">${dot}<span class="t-brand-name">${here}</span>${SWAP}</button>` +
-        `<div class="t-menu" id="places" popover><div class="t-menu-label">${escapeHtml(t(lang, "Pots"))}</div>${entries}</div>`;
+        `<button class="t-brand who switch" type="button" popovertarget="places" title="Switch pots">${dot}<span class="t-brand-name">${here}</span>${SWAP}</button>` +
+        `<div class="t-menu" id="places" popover><div class="t-menu-label">Pots</div>${entries}</div>`;
     }
     const html = template
       .replace("__BOOT__", () => boot)
@@ -133,16 +131,15 @@ export function pastaDef(settings: Settings): AppDef {
   }
 
   /** One linked thing, on a page of its own: it can be read, copied and downloaded, and nothing else. */
-  function sharedPage(item: Item, lang: Lang): Asset {
-    const { policy } = site!;
-    const template = site!.templates[lang];
-    const boot = bootJson({ items: [item], partial: false, shared: true, link, lang });
+  function sharedPage(item: Item): Asset {
+    const { policy, template } = site!;
+    const boot = bootJson({ items: [item], partial: false, shared: true, link });
     const preload = item.stored === "file" && item.mime.startsWith("image/") ? `<link rel="preload" as="image" href="/${item.slug}/raw">\n` : "";
     const html = template
       .replace('class="app pad"', 'class="app pad shared"')
       .replace("__BOOT__", () => boot)
       .replace("__PRELOAD__", preload)
-      .replace("__WHO__", `<a class="t-brand who" href="/">${liveMark(site!.mark, true, lang)}<span class="t-brand-name">Pasta</span></a>`)
+      .replace("__WHO__", `<a class="t-brand who" href="/">${liveMark(site!.mark, true)}<span class="t-brand-name">Pasta</span></a>`)
       .replace("__MIC__", "")
       .replace("__TITLE__", () => escapeHtml(`${item.name ?? item.slug} · Pasta`));
     return { ...make(html, "text/html; charset=utf-8"), policy };
@@ -308,7 +305,7 @@ export function pastaDef(settings: Settings): AppDef {
         // The person's own scratchpad at `/`, the common one at `/all`, a pot at `/pot/<name>`.
         if (path === "/" || path === "/all" || (potSpace && !inPot![2])) {
           const me = whoIs(ctx);
-          return asset(req, page(ctx, store, me, pasta.ownerFor(core.db, me, potSpace ?? (path === "/all" ? "all" : "mine")), langOf(req)), "private, no-cache");
+          return asset(req, page(ctx, store, me, pasta.ownerFor(core.db, me, potSpace ?? (path === "/all" ? "all" : "mine"))), "private, no-cache");
         }
         if (potSpace && inPot![2] === "raw") {
           const owner=pasta.ownerFor(core.db,whoIs(ctx),potSpace);
@@ -333,7 +330,7 @@ export function pastaDef(settings: Settings): AppDef {
           if (!item || item.owner !== COMMON) return fail(404, "no such link");
           const browser = /\btext\/html\b/.test(req.headers.get("accept") ?? "");
           if (linked[2] || !browser) return raw(store, item, url.searchParams.has("download"));
-          return asset(req, sharedPage(item, langOf(req)), "private, no-cache");
+          return asset(req, sharedPage(item), "private, no-cache");
         }
       }
       // For a terminal: `… | curl --data-binary @- https://pasta…/` and `curl -T file https://pasta…/`;
@@ -442,9 +439,6 @@ async function buildSite(): Promise<Site> {
   // The font most words are in is asked for at once, not when the styles are first found to need it.
   const words = [...assets.keys()].find((path) => /^\/fonts\/nunito-latin-wght-normal-/.test(path));
   const source = await Bun.file(join(WEB, "index.html")).text();
-  // The page's words, in each language, before anything else is written into it.
-  const html = (lang: Lang): string =>
-    fill(source.replace(/\{\{([^}]+)\}\}/g, (_, phrase: string) => escapeHtml(t(lang, phrase))).replace("__LANG__", lang));
   const fill = (page: string): string =>
     page
     .replaceAll("__V__", version)
@@ -453,8 +447,8 @@ async function buildSite(): Promise<Site> {
     .replace("__CSS__", () => css)
     // Each of tofu's icons is drawn into the page here, so it is there before the script that would draw it.
     .replace(/(<tofu-icon\b[^>]*\bname="([a-z-]+)"[^>]*>)<\/tofu-icon>/g, (_, open: string, name: string) => `${open}${iconSvg(name as Parameters<typeof iconSvg>[0])}</tofu-icon>`);
-  const templates = { en: html("en"), es: html("es") };
-  assets.set("/index.html", { ...make(templates.en, "text/html; charset=utf-8"), policy });
+  const template = fill(source);
+  assets.set("/index.html", { ...make(template, "text/html; charset=utf-8"), policy });
   const mark = await Bun.file(join(WEB, "icon.svg")).text();
   for (const [path, type] of ICON_FILES) {
     const body = path === "/icon.svg" ? mark : await Bun.file(join(WEB, path)).bytes();
@@ -462,7 +456,7 @@ async function buildSite(): Promise<Site> {
   }
   // What turns the microphone into saywhat's audio. It runs as an AudioWorklet, which loads from a file of its own.
   assets.set("/dictate-worklet.js", make(await Bun.file(WORKLET_FILE).text(), "text/javascript; charset=utf-8"));
-  return { assets, templates, policy, mark };
+  return { assets, template, policy, mark };
 }
 
 /**
@@ -503,18 +497,13 @@ function asset(req: Request, a: Asset, cache: string): Response {
 }
 
 /** Inline the same mark as the tab so the bar can animate its noodles and tomato. */
-function liveMark(mark: string, on: boolean, lang: Lang): string {
-  return `<span class="dot${on ? " on" : ""}" id="dot" title="${t(lang, on ? "Connected" : "Connecting")}">${mark}</span>`;
+function liveMark(mark: string, on: boolean): string {
+  return `<span class="dot${on ? " on" : ""}" id="dot" title="${on ? "Connected" : "Connecting"}">${mark}</span>`;
 }
 
 /** What Mine and Everyone are called in the top bar; any other pot is called by its title. */
-function placeName(space: string, lang: Lang): string {
-  return space === "mine" ? t(lang, "Mine") : space === "all" ? t(lang, "Everyone") : space;
-}
-
-/** The language a page is drawn in: the one the person chose in Settings, else their browser's. */
-function langOf(req: Request): Lang {
-  return langFor(req.headers.get("cookie"), req.headers.get("accept-language"));
+function placeName(space: string): string {
+  return space === "mine" ? "Mine" : space === "all" ? "Everyone" : space;
 }
 
 /** Where a pot's page is. */

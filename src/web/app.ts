@@ -1,7 +1,7 @@
 // The page. Two views of the same list of things, newest first: the scratchpad and the
 // archive. Pasting anywhere adds a thing; every thing has Copy as its first button.
 // The look, the toast, the dialogs and the icons are tofu's; importing it also sets the theme and draws <tofu-icon>.
-import { applyMotion, ask, askText, copy, getMotion, icon, settingsGroup, type TofuDictate, toast } from "tofu";
+import { applyMotion, ask, askText, copy, getMotion, icon, type TofuDictate, toast } from "tofu";
 import { saywhatSource } from "saywhat/web";
 import { settings } from "spacemonkey/settings";
 
@@ -10,12 +10,6 @@ import { settings } from "spacemonkey/settings";
 if (getMotion() === "system") applyMotion("full");
 import type { ItemAction, PageAccess } from "../access.ts";
 import { detect, URL_ANY, type Kind } from "../detect.ts";
-import { chosenLang, errorIn, LANG_COOKIE, type Lang, t } from "../i18n.ts";
-
-/** The language the server drew the page in, which everything the script says follows. */
-const lang: Lang = document.documentElement.lang === "es" ? "es" : "en";
-/** An English phrase in the page's language. */
-const tr = (phrase: string, ...words: (string | number)[]): string => t(lang, phrase, ...words);
 
 interface Item {
   id: string;
@@ -36,7 +30,7 @@ interface Item {
 type View = "pad" | "archive";
 
 const KINDS: Kind[] = ["text", "link", "markdown", "code"];
-const KIND_NAME: Record<Kind, string> = { text: tr("Text"), link: tr("Link"), markdown: tr("Markdown"), code: tr("Code") };
+const KIND_NAME: Record<Kind, string> = { text: "Text", link: "Link", markdown: "Markdown", code: "Code" };
 
 function $<T extends HTMLElement>(id: string): T {
   return document.getElementById(id) as T;
@@ -60,7 +54,7 @@ let space: string = /^\/pot\/([^/]+)/.exec(location.pathname)?.[1] ?? (location.
 let pots: { name: string; title: string }[] = [];
 
 /** What a pot is called: Mine, Everyone, or its title. */
-const placeName = (s: string): string => (s === "mine" ? tr("Mine") : s === "all" ? tr("Everyone") : (pots.find((p) => p.name === s)?.title ?? s));
+const placeName = (s: string): string => (s === "mine" ? "Mine" : s === "all" ? "Everyone" : (pots.find((p) => p.name === s)?.title ?? s));
 /** Whether the server knows who this is. Without that there is only the common scratchpad. */
 let known = false;
 let items: Item[] = [];
@@ -81,17 +75,17 @@ let access: PageAccess | undefined;
 const can = (action: ItemAction) => !access || access.actions.includes(action);
 const canMoveTo = (to: string) => can("items.move") && (!access || to === "mine" || to === "all" || access.moveTo.includes(to));
 const noPermission: Record<ItemAction, string> = {
-  "items.upload": tr("You don't have permission to upload files or images to this pot."),
-  "items.createText": tr("You don't have permission to add text to this pot."),
-  "items.archive": tr("You don't have permission to shelve items in this pot."),
-  "items.restore": tr("You don't have permission to restore items in this pot."),
-  "items.delete": tr("You don't have permission to delete items in this pot."),
-  "items.move": tr("You don't have permission to move items from this pot."),
-  "items.edit": tr("You don't have permission to change how items are displayed in this pot."),
-  "items.read": tr("You don't have permission to read this pot."),
-  "items.share": tr("You don't have permission to share items from this pot."),
+  "items.upload": "You don't have permission to upload files or images to this pot.",
+  "items.createText": "You don't have permission to add text to this pot.",
+  "items.archive": "You don't have permission to shelve items in this pot.",
+  "items.restore": "You don't have permission to restore items in this pot.",
+  "items.delete": "You don't have permission to delete items in this pot.",
+  "items.move": "You don't have permission to move items from this pot.",
+  "items.edit": "You don't have permission to change how items are displayed in this pot.",
+  "items.read": "You don't have permission to read this pot.",
+  "items.share": "You don't have permission to share items from this pot.",
 };
-const moveDenied = tr("You don't have permission to move items to this pot.");
+const moveDenied = "You don't have permission to move items to this pot.";
 const banner = $("permission-error");
 function permissionError(reason: string): void {
   banner.hidden = false;
@@ -151,7 +145,7 @@ function setAccess(next?: PageAccess): void {
   restrict($("add"), can("items.upload") ? undefined : noPermission["items.upload"]);
   restrict(archiveAll, can("items.archive") ? undefined : noPermission["items.archive"]);
   restrict(box, text ? undefined : noPermission["items.createText"]);
-  box.placeholder = text ? tr("Throw some pasta in the pot…") : noPermission["items.createText"];
+  box.placeholder = text ? "Throw some pasta in the pot…" : noPermission["items.createText"];
   if (mic) restrict(mic, text ? undefined : noPermission["items.createText"]);
   updateSend();
 }
@@ -168,9 +162,9 @@ async function call<T>(path: string, init?: RequestInit): Promise<T> {
     const body = (await res.json().catch(() => null)) as { error?: string } | null;
     // The server says what went wrong in English; it is said here in the page's language.
     if (res.status === 403 && init?.method && init.method !== "GET") void load();
-    throw new PageError(res.status, res.status === 401 ? tr("Your session expired. Sign in again.")
-      : res.status === 403 ? tr("Your role doesn't allow this action in this pot.")
-      : body?.error ? errorIn(lang, body.error) : res.status === 413 ? tr("that is too large") : tr("failed ({0})", res.status));
+    throw new PageError(res.status, res.status === 401 ? "Your session expired. Sign in again."
+      : res.status === 403 ? "Your role doesn't allow this action in this pot."
+      : body?.error ? body.error : res.status === 413 ? "that is too large" : `failed (${res.status})`);
   }
   return (await res.json()) as T;
 }
@@ -193,7 +187,7 @@ async function load(told = false): Promise<void> {
   // A twirl while the pantry is slow to come, and only then.
   const slow = window.setTimeout(() => {
     if (mine !== loads || view !== "archive" || items.length > 0) return;
-    empty.innerHTML = `${TWIRL}<small>${tr("Fetching from the pantry…")}</small>`;
+    empty.innerHTML = `${TWIRL}<small>Fetching from the pantry…</small>`;
     empty.hidden = false;
   }, 300);
   try {
@@ -230,7 +224,7 @@ function connect(): void {
 
 function online(on: boolean): void {
   $("dot").classList.toggle("on", on);
-  $("dot").title = tr(on ? "Connected" : "Reconnecting");
+  $("dot").title = on ? "Connected" : "Reconnecting";
   $("offline").hidden = on;
 }
 
@@ -289,7 +283,7 @@ async function addText(text: string): Promise<void> {
     }
   } catch (err) {
     if (err instanceof PageError && err.status === 403) permissionError(noPermission["items.createText"]);
-    else oops(tr("Not added: {0}", message(err)));
+    else oops(`Not added: ${message(err)}`);
     // The words go back in the box, so they are not lost.
     if (box.value === "") {
       box.value = text;
@@ -333,7 +327,7 @@ async function added(request: Promise<{ items: Item[] }>): Promise<void> {
     toTop();
   } catch (err) {
     if (err instanceof PageError && err.status === 403) permissionError(noPermission["items.upload"]);
-    else oops(tr("Not added: {0}", message(err)));
+    else oops(`Not added: ${message(err)}`);
   }
 }
 
@@ -347,7 +341,7 @@ function message(err: unknown): string {
 async function pasteFromClipboard(): Promise<void> {
   if (!navigator.clipboard?.read) {
     box.focus();
-    toast(tr(touch ? "Hold the box and choose Paste" : "Press ⌘V or Ctrl+V"));
+    toast(touch ? "Hold the box and choose Paste" : "Press ⌘V or Ctrl+V");
     return;
   }
   try {
@@ -366,11 +360,11 @@ async function pasteFromClipboard(): Promise<void> {
         }
       }
     }
-    if (!any) toast(tr("Nothing on the clipboard to paste"));
+    if (!any) toast("Nothing on the clipboard to paste");
   } catch (err) {
     // The person dismissed the browser's own question, or the browser refused.
     if (err instanceof DOMException && err.name === "NotAllowedError") return;
-    oops(tr("Could not read the clipboard: {0}", message(err)));
+    oops(`Could not read the clipboard: ${message(err)}`);
   }
 }
 
@@ -397,7 +391,7 @@ window.addEventListener("dragenter", (e) => {
   dragDepth++;
   const file = e.dataTransfer?.types.includes("Files");
   const action = file ? "items.upload" : "items.createText";
-  $("drop").querySelector("span")!.textContent = can(action) ? tr("Drop it in the pot") : noPermission[action];
+  $("drop").querySelector("span")!.textContent = can(action) ? "Drop it in the pot" : noPermission[action];
   $("drop").hidden = false;
 });
 window.addEventListener("dragover", (e) => {
@@ -431,7 +425,7 @@ function updateSend(): void {
   const has = box.value.trim() !== "";
   const blocked = !can("items.createText") && (has || !can("items.upload"));
   restrict(send, blocked ? noPermission["items.createText"] : undefined);
-  const label = tr(has ? "Add" : "Paste from the clipboard");
+  const label = has ? "Add" : "Paste from the clipboard";
   if (!blocked) send.title = label;
   send.setAttribute("aria-label", label);
 }
@@ -498,29 +492,29 @@ function pngOf(item: Item): Promise<Blob> {
     canvas.height = bitmap.height;
     canvas.getContext("2d")!.drawImage(bitmap, 0, 0);
     return await new Promise<Blob>((resolve, reject) =>
-      canvas.toBlob((b) => (b ? resolve(b) : reject(new Error(tr("could not make a PNG")))), "image/png"),
+      canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("could not make a PNG"))), "image/png"),
     );
   })();
 }
 
 /** Tofu's copy, which also works where the page is served over plain http. A refusal is an error like any other. */
 async function copyText(text: string): Promise<void> {
-  if (!(await copy(text))) throw new Error(tr("this browser would not copy"));
+  if (!(await copy(text))) throw new Error("this browser would not copy");
 }
 
 /** Copies a thing: its text, its picture, or for any other file its address. Says what it copied. */
 async function copyItem(item: Item): Promise<string> {
   if (item.stored === "text") {
     await copyText(item.text ?? "");
-    return tr("Al dente");
+    return "Al dente";
   }
   if (item.mime.startsWith("image/") && item.mime !== "image/svg+xml" && typeof ClipboardItem !== "undefined" && navigator.clipboard?.write) {
     // Safari wants the item made at once, in the press itself, with the picture to follow.
     await navigator.clipboard.write([new ClipboardItem({ "image/png": pngOf(item) })]);
-    return tr("Al dente");
+    return "Al dente";
   }
   await copyText(new URL(rawUrl(item), location.href).href);
-  return tr("Link copied");
+  return "Link copied";
 }
 
 function shareUrl(item: Item): string {
@@ -546,30 +540,30 @@ function share(button: HTMLButtonElement, item: Item): void {
   }, () => {});
   Promise.all([url, copied]).then(
     ([u]) => {
-      toast(tr("Copied {0}", u));
+      toast(`Copied ${u}`);
       button.classList.add("success");
       setTimeout(() => button.classList.remove("success"), 1200);
     },
-    (err) => oops(tr("Not shared: {0}", message(err))),
+    (err) => oops(`Not shared: ${message(err)}`),
   );
 }
 
 /** A new name for a thing's link, or none at all. */
 async function renameLink(item: Item): Promise<void> {
   const wanted = await askText({
-    title: tr("Name this link"),
-    body: tr("Words joined by dashes. Leave it empty to take the link away."),
+    title: "Name this link",
+    body: "Words joined by dashes. Leave it empty to take the link away.",
     value: item.slug ?? "",
-    ok: tr("Save"),
-    cancel: tr("Cancel"),
+    ok: "Save",
+    cancel: "Cancel",
   });
   if (wanted === null || wanted.trim() === item.slug) return;
   call<{ item: Item }>(`/api/items/${item.id}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ slug: wanted.trim() || null }) }).then(
     (r) => {
       item.slug = r.item.slug;
       render();
-      if (item.slug) void copyText(shareUrl(item)).then(() => toast(tr("Copied {0}", shareUrl(item))), () => toast(tr("Renamed to {0}", shareUrl(item))));
-      else toast(tr("Link taken away"));
+      if (item.slug) void copyText(shareUrl(item)).then(() => toast(`Copied ${shareUrl(item)}`), () => toast(`Renamed to ${shareUrl(item)}`));
+      else toast("Link taken away");
     },
     (err) => oops(message(err)),
   );
@@ -586,7 +580,7 @@ function copyWith(button: HTMLButtonElement, item: Item): void {
         button.classList.remove("success");
       }, 1200);
     },
-    (err) => oops(tr("Not copied: {0}", message(err))),
+    (err) => oops(`Not copied: ${message(err)}`),
   );
 }
 
@@ -641,12 +635,12 @@ function size(n: number): string {
 
 function ago(t: number): string {
   const s = Math.max(0, (Date.now() - t) / 1000);
-  if (s < 45) return tr("now");
-  if (s < 3600) return tr("{0}m ago", Math.round(s / 60));
-  if (s < 86400) return tr("{0}h ago", Math.round(s / 3600));
+  if (s < 45) return "now";
+  if (s < 3600) return `${Math.round(s / 60)}m ago`;
+  if (s < 86400) return `${Math.round(s / 3600)}h ago`;
   const d = new Date(t);
   const sameYear = d.getFullYear() === new Date().getFullYear();
-  return d.toLocaleDateString(lang, { month: "short", day: "numeric", ...(sameYear ? {} : { year: "numeric" }) });
+  return d.toLocaleDateString(undefined, { month: "short", day: "numeric", ...(sameYear ? {} : { year: "numeric" }) });
 }
 
 function link(href: string, text = href): HTMLAnchorElement {
@@ -732,7 +726,7 @@ function fileBody(item: Item): HTMLElement {
   if (item.mime.startsWith("image/")) {
     const img = el("img", "shot");
     img.src = rawUrl(item);
-    img.alt = item.name ?? tr("Pasted image");
+    img.alt = item.name ?? "Pasted image";
     img.loading = "lazy";
     img.addEventListener("click", () => {
       $<HTMLImageElement>("viewer-img").src = img.src;
@@ -744,7 +738,7 @@ function fileBody(item: Item): HTMLElement {
   const face = el("span", "t-tile");
   face.append(icon("file", 18));
   const name = el("span", "t-item-main");
-  name.append(el("span", "t-item-title", item.name ?? tr("File")), el("span", "t-item-sub", `${item.mime} · ${size(item.size)}`));
+  name.append(el("span", "t-item-title", item.name ?? "File"), el("span", "t-item-sub", `${item.mime} · ${size(item.size)}`));
   row.append(face, name);
   return row;
 }
@@ -775,7 +769,7 @@ function drop(id: string): void {
 function when(item: Item, facts: string): HTMLElement {
   const out = el("span", "t-card-meta when");
   out.append(el("span", "ago", ago(item.archived ?? item.created)), ` · ${facts}`);
-  out.title = new Date(item.created).toLocaleString(lang);
+  out.title = new Date(item.created).toLocaleString();
   return out;
 }
 
@@ -797,8 +791,8 @@ function textBody(item: Item, found: Found, raw: boolean): { node: HTMLElement; 
 function rawSwitch(item: Item, raw: boolean): HTMLElement {
   const seg = el("div", "t-seg small");
   seg.setAttribute("role", "group");
-  seg.setAttribute("aria-label", tr("Show"));
-  for (const [words, wantsRaw] of [[tr("Preview"), false], [tr("Raw"), true]] as const) {
+  seg.setAttribute("aria-label", "Show");
+  for (const [words, wantsRaw] of [["Preview", false], ["Raw", true]] as const) {
     const b = el("button", "", words);
     b.type = "button";
     b.setAttribute("aria-pressed", String(raw === wantsRaw));
@@ -850,8 +844,8 @@ function drawFull(): void {
   );
   if (canPreview(found)) bar.append(rawSwitch(item, raw));
   bar.append(
-    act(tr("Copy"), "primary copy", (b) => copyWith(b, item)),
-    act(tr("Done"), "", () => full.close()),
+    act("Copy", "primary copy", (b) => copyWith(b, item)),
+    act("Done", "", () => full.close()),
   );
   const body = el("div", "full-body");
   body.tabIndex = 0;
@@ -878,8 +872,8 @@ function card(item: Item): HTMLElement {
   if (isText) {
     const found = kindOf(item);
     const select = el("select", "t-chip kind");
-    select.title = tr("Show as");
-    select.setAttribute("aria-label", tr("Show as"));
+    select.title = "Show as";
+    select.setAttribute("aria-label", "Show as");
     for (const k of KINDS) {
       const option = el("option", "", KIND_NAME[k]);
       option.value = k;
@@ -911,20 +905,20 @@ function card(item: Item): HTMLElement {
     head.append(when(item, `${size(item.size)}${item.name ? ` · ${item.name}` : ""}${extra}`));
     if (canPreview(found)) head.append(rawSwitch(item, raw));
     const grow = act("", "icon small quiet grow", () => openFull(item.id));
-    grow.title = tr("Full screen");
-    grow.setAttribute("aria-label", tr("Full screen"));
+    grow.title = "Full screen";
+    grow.setAttribute("aria-label", "Full screen");
     grow.append(icon("expand", 17));
     head.append(grow);
   } else {
     const image = item.mime.startsWith("image/");
-    head.append(el("span", "t-chip", tr(image ? "Image" : "File")));
+    head.append(el("span", "t-chip", image ? "Image" : "File"));
     head.append(when(item, `${size(item.size)}${image && item.name ? ` · ${item.name}` : ""}`));
     body.append(fileBody(item));
   }
 
   const isImage = !isText && item.mime.startsWith("image/");
-  const copy = act(tr(isText || isImage ? "Copy" : "Copy link"), "primary copy", (b) => copyWith(b, item));
-  const download = el("a", "t-btn", tr("Download"));
+  const copy = act(isText || isImage ? "Copy" : "Copy link", "primary copy", (b) => copyWith(b, item));
+  const download = el("a", "t-btn", "Download");
   download.href = `${rawUrl(item)}?download`;
   download.download = "";
   acts.append(copy, download);
@@ -935,19 +929,19 @@ function card(item: Item): HTMLElement {
   }
   // Only what is on everybody's scratchpad can be shared.
   if (space === "all") {
-    const shareButton = act(tr("Share"), "share", (b) => share(b, item));
-    shareButton.title = item.slug ? tr("Copy {0}", shareUrl(item)) : tr("Make a link to this and copy it");
+    const shareButton = act("Share", "share", (b) => share(b, item));
+    shareButton.title = item.slug ? `Copy ${shareUrl(item)}` : "Make a link to this and copy it";
     acts.append(restrict(shareButton, can("items.share") ? undefined : noPermission["items.share"]));
   }
   if (item.slug && space === "all") {
     // The link it has: a press renames it or takes it away.
     const chip = act(`/${item.slug}`, "small quiet slug", () => void renameLink(item));
-    chip.title = tr("Rename the link, or take it away");
+    chip.title = "Rename the link, or take it away";
     head.querySelector(".when")?.after(restrict(chip, can("items.share") ? undefined : noPermission["items.share"]));
   }
   const shelve = item.archived === null;
   const action = shelve ? "items.archive" : "items.restore";
-  const toggle = act(tr(shelve ? "Shelve" : "Restore"), "", (button) => {
+  const toggle = act(shelve ? "Shelve" : "Restore", "", (button) => {
     button.disabled = true;
     void change(`/api/items/${item.id}/${shelve ? "archive" : "restore"}`, "POST")
       .finally(() => { button.disabled = !can(action); });
@@ -960,10 +954,10 @@ function card(item: Item): HTMLElement {
       if (!canMoveTo(to)) return permissionError(moveDenied);
       void call(`/api/items/${item.id}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ space: to }) }).then(() => {
         drop(item.id);
-        toast(tr("Moved to {0}", placeName(to)));
+        toast(`Moved to ${placeName(to)}`);
       }).catch((err) => {
         if (err instanceof PageError && err.status === 403) return permissionError(message(err));
-        oops(tr("Not moved: {0}", message(err)));
+        oops(`Not moved: ${message(err)}`);
         void load();
       });
     };
@@ -974,14 +968,14 @@ function card(item: Item): HTMLElement {
       if (only) moveTo(only);
     });
     move.append(icon(only === "all" ? "users" : only === "mine" ? "user" : "swap", 19));
-    move.title = only ? tr("Move to {0}", placeName(only)) : tr("Move to…");
+    move.title = only ? `Move to ${placeName(only)}` : "Move to…";
     move.setAttribute("aria-label", move.title);
     acts.append(restrict(move, !can("items.move") ? noPermission["items.move"] : !places.some(canMoveTo) ? moveDenied : undefined));
     if (!only) {
       const menu = el("div", "t-menu");
       menu.id = `move-${item.id}`;
       menu.popover = "auto";
-      menu.append(el("div", "t-menu-label", tr("Move to pot")));
+      menu.append(el("div", "t-menu-label", "Move to pot"));
       for (const to of places) {
         const entry = el("button", "t-menu-item", placeName(to));
         entry.type = "button";
@@ -994,7 +988,7 @@ function card(item: Item): HTMLElement {
   }
   // Deleting is for good, so it is asked about first.
   const bin = act("", "icon quiet", () => {
-    void ask({ title: tr("Toss this pasta for good?"), body: tr("It cannot be brought back."), ok: tr("Toss"), cancel: tr("Cancel"), danger: true }).then((yes) => {
+    void ask({ title: "Toss this pasta for good?", body: "It cannot be brought back.", ok: "Toss", cancel: "Cancel", danger: true }).then((yes) => {
       if (!yes) return;
       void change(`/api/items/${item.id}`, "DELETE");
     });
@@ -1008,8 +1002,8 @@ function card(item: Item): HTMLElement {
       b.classList.add("wait");
     }
   }
-  bin.title = tr("Toss this pasta");
-  bin.setAttribute("aria-label", tr("Delete"));
+  bin.title = "Toss this pasta";
+  bin.setAttribute("aria-label", "Delete");
   acts.append(restrict(bin, can("items.delete") ? undefined : noPermission["items.delete"]));
 
   root.append(head, body, acts);
@@ -1023,7 +1017,7 @@ function clamp(root: HTMLElement, id: string): void {
   if (!body || root.querySelector(".more") || body.querySelector(".shot")) return;
   if (openIds.has(id) || body.scrollHeight <= Math.min(innerHeight * 0.64, 620) + 60) return;
   body.classList.add("clamped");
-  const more = act(tr("Show all"), "quiet more", () => {
+  const more = act("Show all", "quiet more", () => {
     openIds.add(id);
     body.classList.remove("clamped");
     more.remove();
@@ -1070,18 +1064,18 @@ function render(): void {
     empty.innerHTML =
       view === "pad"
         ? touch
-          ? `${BOWL}<b>${tr("Nothing in the pot")}</b>${tr("Tap the blue button to paste what is on your clipboard, or + to add a photo or file.")}`
-          : `${BOWL}<b>${tr("Nothing in the pot")}</b>${tr("Press <kbd>⌘V</kbd> anywhere to paste text, an image or a file, or drop one on the page.")}`
+          ? `${BOWL}<b>Nothing in the pot</b>Tap the blue button to paste what is on your clipboard, or + to add a photo or file.`
+          : `${BOWL}<b>Nothing in the pot</b>Press <kbd>⌘V</kbd> anywhere to paste text, an image or a file, or drop one on the page.`
         : search.value.trim()
-          ? `<b>${tr("No matches")}</b>${tr("No pasta in the pantry has those words.")}`
-          : `<b>${tr("The pantry is empty")}</b>${tr("Pasta you shelve from the pot is kept here.")}`;
+          ? `<b>No matches</b>No pasta in the pantry has those words.`
+          : `<b>The pantry is empty</b>Pasta you shelve from the pot is kept here.`;
   }
   if (!all.length && !can("items.read")) empty.hidden = true;
   else if (!all.length && view === "pad" && (!can("items.upload") || !can("items.createText"))) {
-    const hint = can("items.createText") ? tr("Type or paste text to add it here.")
-      : can("items.upload") ? tr("Drop a file or photo here.") : tr("You can only read items in this pot.");
+    const hint = can("items.createText") ? "Type or paste text to add it here."
+      : can("items.upload") ? "Drop a file or photo here." : "You can only read items in this pot.";
     empty.innerHTML = BOWL;
-    empty.append(el("b", "", tr("Nothing in the pot")), hint);
+    empty.append(el("b", "", "Nothing in the pot"), hint);
   }
   drawFull();
 }
@@ -1118,47 +1112,13 @@ function show(next: View): void {
 
 $("tab-pad").addEventListener("click", () => show("pad"));
 $("tab-archive").addEventListener("click", () => show("archive"));
-// ---------- settings: the kit's, with Pasta's one page of its own before them
+// ---------- settings: the kit's. Pasta has no page of its own in them.
 
-// The language: Auto (the browser's), English or Spanish. The choice is a cookie, so that the server draws the page
-// in it from the first answer; choosing one draws the page again.
-function languagePage(): Node {
-  const chosen = chosenLang(document.cookie) ?? "auto";
-  const seg = document.createElement("div");
-  seg.className = "t-seg small";
-  seg.setAttribute("role", "group");
-  seg.setAttribute("aria-label", tr("Language"));
-  for (const [choice, name] of [["auto", tr("Auto")], ["en", "English"], ["es", "Español"]] as const) {
-    const b = document.createElement("button");
-    b.type = "button";
-    b.textContent = name;
-    if (choice !== "auto") b.lang = choice;
-    b.setAttribute("aria-pressed", String(choice === chosen));
-    b.addEventListener("click", () => {
-      if (choice === chosen) return;
-      document.cookie =
-        choice === "auto" ? `${LANG_COOKIE}=; path=/; max-age=0; samesite=lax` : `${LANG_COOKIE}=${choice}; path=/; max-age=${60 * 60 * 24 * 3650}; samesite=lax`;
-      location.reload();
-    });
-    seg.append(b);
-  }
-  const row = document.createElement("div");
-  row.className = "t-row";
-  const name = document.createElement("span");
-  name.className = "t-row-main";
-  name.textContent = tr("Language");
-  row.append(name, seg);
-  return settingsGroup(undefined, [row], tr("Auto follows this browser's language. The choice is kept in this browser."));
-}
-
-// The gear opens the settings. The theme, what is running, Administration and signing out are the kit's pages.
 $("settings").addEventListener("click", async () => {
   try {
-    const chosen = chosenLang(document.cookie);
-    const sub = chosen === "es" ? "Español" : chosen === "en" ? "English" : tr("Auto");
-    (await settings({ name: "Pasta", groups: [{ pages: [{ name: tr("Language"), icon: "chat", sub, draw: languagePage }] }] })).open();
+    (await settings({ name: "Pasta" })).open();
   } catch {
-    oops(errorIn(lang, "something went wrong"));
+    oops("something went wrong");
   }
 });
 // The kit's row for Administration leads to `./admin`, which from a pot's page (`/pot/<name>`) is not where

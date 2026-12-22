@@ -12,7 +12,7 @@ Pasta: stop it, remove its Startup shortcuts and its `bin` folder from your Path
 
 - Install Pasta with `bun src/main.ts install`. It runs from a copy in `~/.pasta`, starts again when you sign in to Windows, and `pasta install main`, `pasta install release` and `pasta rollback` change which build runs. Installing saves your data first when a build changes how it is stored.
 - `pasta network tailscale` puts the page on your tailnet under a name of its own, with nothing to set up by hand. `pasta network local` and `pasta network dev-tunnel` are the other two ways to reach it.
-- Settings opens over the page, with Appearance, About (the versions and the build that is running), Administration for the administrator, and Sign out. Language is its first page.
+- Settings opens over the page, with Appearance, About (the versions and the build that is running), Administration for the administrator, and Sign out.
 - Connect Daemon to a pot over HTTPS on your tailnet.
 - Keep Pasta's own settings in `~/.pasta/config.toml` under `[pasta]`: what shared links start with, the largest upload, and where saywhat is.
 - In Connected apps, use Edit to correct a callback or change the pots and permissions a client can request. After a change, reconnect the app.
@@ -28,6 +28,7 @@ Pasta: stop it, remove its Startup shortcuts and its `bin` folder from your Path
 
 ### Removed
 
+- The page is in English only. The Spanish version and the Language choice in Settings are gone.
 - Pasta no longer installs on Linux. The install and deploy scripts for a Linux server are gone. A Linux installation keeps working on the version it has.
 - `pasta doctor`, the updater (`scripts/update.ts`) and `pasta web link tailnet` are gone: `pasta install`, `pasta status` and `pasta network` take their place.
 - The theme choice and the versions in Pasta's own settings page, and the `versions` command and tool: the kit's settings and `pasta about` say the same.
