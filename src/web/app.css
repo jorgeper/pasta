@@ -225,7 +225,7 @@ body {
   inset: auto;
   margin: 0;
   padding: var(--t-2) var(--t-3);
-  max-width: min(var(--t-note-w), calc(100vw - 24px));
+  max-width: min(var(--t-note-w), calc(100vw - var(--t-3) * 2));
   border: 1px solid var(--t-hair);
   border-radius: var(--t-r-md);
   color: var(--t-text);
