@@ -358,6 +358,7 @@ export function pastaDef(settings: Settings): AppDef {
 
   return {
     name: "pasta",
+    title: "Pasta",
     version: pkg.version,
     about: "A scratchpad for your own devices: paste text, a picture or a file on one and copy it on another.",
     // The core's port, for the command line and agents on this machine; the page's is the one after it.

@@ -109,9 +109,10 @@ It cannot see a person's Mine pot or any other pot, and cannot shelve, toss, mov
 pasta token create helper          # prints an access token, once
 ```
 
-- Over stdio, on the same machine: run `pasta mcp` with the token in `PASTA_MCP_TOKEN`.
-- Over HTTP, on the same machine: `POST http://127.0.0.1:<port>/mcp` with `Authorization: Bearer <token>`, where
-  `<port>` is `[core] port` in `~/.pasta/config.toml`.
+- Over stdio, on the same machine: run `pasta mcp` with the token in `PASTA_MCP_TOKEN`, as a variable or as
+  a line in `~/.pasta/.env`. The variable comes first.
+- Over HTTP, on the same machine: `POST http://127.0.0.1:<port>/mcp` with `Authorization: Bearer <token>`.
+  `pasta status` says the address, port included, as `Core`.
 
 `pasta token list` and `pasta token revoke helper` are the rest of it.
 

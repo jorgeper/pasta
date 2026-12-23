@@ -277,7 +277,7 @@ test("an agent's tools and interactive views reach Everyone's scratchpad and nob
 
 test("about says what is running: pasta, and the Space Monkey and Tofu it is built on", async () => {
   expect(await pasta("about", "--json")).toBe(0);
-  expect(JSON.parse(out.at(-1)!)).toMatchObject({ name: "pasta", version: expect.stringMatching(/^\d+\.\d+\.\d+/), kit: expect.stringMatching(/^\d+\.\d+\.\d+/) });
+  expect(JSON.parse(out.at(-1)!)).toMatchObject({ name: "pasta", title: "Pasta", version: expect.stringMatching(/^\d+\.\d+\.\d+/), kit: expect.stringMatching(/^\d+\.\d+\.\d+/) });
 });
 
 test("the page's port never takes a token, lets a member call only what a member may, and refuses Funnel there too", async () => {

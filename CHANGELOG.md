@@ -4,12 +4,22 @@ What changed for the people who use pasta, newest first.
 
 ## Unreleased
 
+### Added
+
+- `pasta mcp` also finds its access token in `~/.pasta/.env` (`PASTA_MCP_TOKEN=…`), so an agent's own configuration need not hold it. A variable of that name still comes first.
+- `pasta status` says the address programs on this computer send their calls to, as `Core`.
+
 ### Changed
 
+- The sign-in page, Administration, the page that approves a connected app and what the commands say call the app Pasta, where they said `pasta`.
+- When Pasta is not running or not installed, a command tells you to run `pasta start` or `pasta install`. Before, it named `pasta serve` and `pasta setup`.
+- In `api.json`, `admin.inspect` and `admin.change` are the administrator's alone. They refused everyone else before too, but were listed as open to every member.
 - The installed Pasta no longer reads a `.env` in the folder you type a command in, or beside its code. The one it reads is `~/.pasta/.env`, where the saywhat token already goes.
 
 ### Fixed
 
+- A phone no longer locks in the middle of dictating and cuts it off. The screen stays on until dictation stops.
+- In Settings, About, a long build name wraps beside "Build" and is no longer cut off.
 - With a mistake in `~/.pasta/config.toml`, Pasta no longer starts on default settings, on its usual ports and under the wrong administrator. Every command says what is wrong in the file and does nothing; `pasta help`, `version`, `setup`, `stop` and `startup` still work.
 - When `pasta install` or `pasta rollback` fails partway, what it did is taken back, and Pasta is started again if it was running.
 - On Windows, `pasta install` and `pasta rollback` typed in a folder they have to move tell you to run them from another folder. Before, they stopped Pasta and left it stopped.

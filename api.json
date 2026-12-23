@@ -139,7 +139,7 @@
     "admin.change": {
       "about": "Apply an administration request as JSON.",
       "who": [
-        "member"
+        "administrator"
       ],
       "input": {
         "type": "object",
@@ -157,7 +157,7 @@
     "admin.inspect": {
       "about": "Review permissions and interfaces.",
       "who": [
-        "member"
+        "administrator"
       ],
       "input": {
         "type": "object",
@@ -1817,7 +1817,7 @@
       }
     },
     "status": {
-      "about": "Whether the core is running, its version and since when.",
+      "about": "Whether the core is running, its version, since when, and the core's address on this computer.",
       "who": [
         "agent"
       ],

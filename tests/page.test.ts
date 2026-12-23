@@ -32,7 +32,7 @@ test("the gear is in the page, and the settings it opens are the kit's: no theme
   const about = await app.fetch(new Request("http://pasta.test/rpc", { method: "POST", headers: { "content-type": "application/json", "tailscale-user-login": "ana@example.com" }, body: JSON.stringify({ method: "about", params: {} }) }));
   const pkg = (await Bun.file(join(import.meta.dir, "..", "package.json")).json()) as { version: string; dependencies: Record<string, string> };
   const said = ((await about.json()) as { result: { name: string; version: string; kit: string; look: string } }).result;
-  expect(said).toMatchObject({ name: "pasta", version: pkg.version });
+  expect(said).toMatchObject({ name: "pasta", title: "Pasta", version: pkg.version });
   expect(pkg.dependencies.spacemonkey).toEndWith(`#v${said.kit}`);
   expect(pkg.dependencies.tofu).toEndWith(`#v${said.look}`);
   app.close();

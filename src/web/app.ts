@@ -1116,7 +1116,7 @@ $("tab-archive").addEventListener("click", () => show("archive"));
 
 $("settings").addEventListener("click", async () => {
   try {
-    (await settings({ name: "Pasta" })).open();
+    (await settings()).open();
   } catch {
     oops("something went wrong");
   }
