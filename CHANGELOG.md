@@ -20,6 +20,7 @@ What changed for the people who use pasta, newest first.
 
 - A phone no longer locks in the middle of dictating and cuts it off. The screen stays on until dictation stops.
 - In Settings, About, a long build name wraps beside "Build" and is no longer cut off.
+- A yes-or-no flag typed with a value takes only `true` or `false`. Before, any word but `false` counted as yes, so `pasta pot delete recipes --toss=no` tossed what was in the pot.
 - With a mistake in `~/.pasta/config.toml`, Pasta no longer starts on default settings, on its usual ports and under the wrong administrator. Every command says what is wrong in the file and does nothing; `pasta help`, `version`, `setup`, `stop` and `startup` still work.
 - When `pasta install` or `pasta rollback` fails partway, what it did is taken back, and Pasta is started again if it was running.
 - On Windows, `pasta install` and `pasta rollback` typed in a folder they have to move tell you to run them from another folder. Before, they stopped Pasta and left it stopped.
