@@ -4,6 +4,8 @@ What changed for the people who use pasta, newest first.
 
 ## Unreleased
 
+## 0.10.0 - 2026-12-23
+
 ### Added
 
 - `pasta mcp` also finds its access token in `~/.pasta/.env` (`PASTA_MCP_TOKEN=…`), so an agent's own configuration need not hold it. A variable of that name still comes first.
