@@ -184,7 +184,7 @@ filed under, so what was in Mine before the switch is not shown after it.
 Settings has **Sign out** for the browser you are in.
 
 Whoever installed Pasta is its administrator: Settings → Administration has the pots that connected apps may
-use, the apps themselves, the audit and diagnostics. To
+use, the apps themselves, who did what and which versions run. To
 [create a pot for yourself and connect an app](docs/access/README.md#on-a-personal-installation), open
 Administration → Pots.
 

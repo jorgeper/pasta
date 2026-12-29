@@ -4,6 +4,19 @@ What changed for the people who use pasta, newest first.
 
 ## Unreleased
 
+### Added
+
+- A connected app can be removed in Administration. It is signed out for everyone, and has to be connected again to come back. Before, it could only be revoked for one person at a time.
+
+### Changed
+
+- Administration is arranged anew: its first page is a short list in three groups, and each person, role, pot, connected app and method has a page of its own. What was Audit is now Activity, Interfaces is Methods, and Diagnostics and Data are in About. Old links still work.
+- The first role somebody other than you gets on Mine or Everyone is given on the command line for now: the new page refuses it. Changing or removing such a role works on the page.
+
+### Fixed
+
+- On Windows, Pasta goes on running when you close the terminal it was started from. An installed Pasta has this once it has been started again by this version.
+
 ## 0.10.0 - 2026-12-23
 
 ### Added

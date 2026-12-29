@@ -34,20 +34,22 @@ page's one address: the HTTPS one on a tailnet or through a Dev Tunnel, the one 
 discovery and MCP calls. Approvals and tokens are specific to that address, so an app approved before the
 network setting was changed is connected again.
 
-1. In Settings → Administration → Pots, use **Create for myself**. Enter a new name
-   such as **Demo**, choose **Text author** to read and add text, and press **Create for me**.
-   Check the name and account in the confirmation. **Viewer** allows reading only.
-2. In People, find **My access · Demo** and press **Preview my access**. You can remove
-   or restore a role up to the one chosen at creation. Removing yourself from the
-   member list permanently ends this ability. Existing pots cannot be claimed here.
-3. In Connected apps, enter the client ID and exact callback shown by the connecting
-   app, including the trailing slash. Check **List and read items**, **Add text** and
-   **Demo**. Press **Register**. Start the connection from the other app in this
-   browser and review the separate consent screen. Revoke it here at any time.
+1. In Settings → Administration → Pots, press **Create for me**. Enter a new name
+   such as **Demo**, choose **Text author** to read and add text, and press **Create**.
+   **Viewer** allows reading only.
+2. In People, open your own name and press **Check access** to see what you can do. You can
+   remove your role there, and add one again up to the one chosen at creation. Removing yourself
+   from the member list permanently ends this ability. Existing pots cannot be claimed here.
+3. In Connected apps, press **Connect an app**. Enter the name the connecting app shows as its
+   client ID and the address it sends people back to (its callback), exactly as the app shows
+   it, including the trailing slash. Check **List and read items**, **Add text** and **Demo**,
+   and press **Connect**. Start the connection from the other app in this browser and review
+   the separate consent screen. The app has a page of its own in Connected apps: **Revoke** there
+   signs it out for one person, and **Remove this app** signs it out for everyone and forgets it.
 
 If a connection fails, follow the explanation in the browser. **Open Connected apps**
-takes an administrator to the registration list. Check an existing entry before adding
-one. After correcting the registration or if an approval expired, start a new
+takes an administrator to the list. Check an existing entry before adding
+one. After correcting it or if an approval expired, start a new
 connection from the other app.
 
 The initial role is stored in `pot_creators` alongside the membership.
@@ -67,31 +69,34 @@ Open the link it prints: you are the administrator. To look at Pasta as one of t
 start it again with `serve --as a`: every browser is then `a`, with no sign-in. That is for a trial on this
 computer only, never for a Pasta other people can reach.
 
-1. As administrator open Settings → Administration. Check the provider in Overview. Under
-   Interfaces open text.add to see its schema, action, command, tool name and granting roles.
-2. Open Pots. Enter Demo and members a, b. Save members. Create Private with member other.
-   The login names refer to accounts from your identity provider. Editing a pot replaces
-   its member list. The administrator does not receive content access.
-3. In Roles create Scratchpad contributor with List and read items and Add text. Create
-   Reader with List and read items alone.
+1. As administrator open Settings → Administration. Its rows are in three groups: who can do what,
+   other apps, and this app. Each opens a page of its own, and the link above a page's title leads
+   back. Sign-in says how people sign in. In Methods open text.add to see how it is called, what it
+   takes, the action it needs and the roles that may.
+2. Open Pots and press **New**. Create Demo with members a, b, then Private with member other.
+   The login names refer to accounts from your identity provider. **Edit members** on a pot's page
+   changes who is in it. The administrator does not receive content access.
+3. In Roles press **New role** and create Scratchpad contributor with List and read items and Add
+   text. Create Reader with List and read items alone.
 
-![Role checkboxes](pasta-role.png)
+![A new role](pasta-role.png)
 
-4. In People assign a the contributor role on demo, b Reader on demo, and other the
-   contributor role on private. Use Preview to check each.
+4. In People press **Give access** and give a the contributor role in Demo, b Reader in Demo, and
+   other the contributor role in Private. Use **Check access** on each one's page.
 5. As a, open `/pot/demo` and paste a synthetic marker: it is saved. A file is refused, because
    the role has no Upload files. As b, the marker can be read and nothing can be added. As other,
    Demo is not there at all: a pot you are not in answers as one that does not exist. Private
    takes other's paste, and neither a nor b can open it by its address. The administrator made
    both pots and sees nothing in either.
-6. As administrator, in People press Remove on a's role. From a's next request Demo is refused,
-   though a is still in the pot, and a's own Mine is as it was. Assign the role again to give it back.
-7. In Connected apps use the client's ID and exact callback, select both actions and
-   only Demo. Register. Start sign-in from your client as a and approve Demo. As b only
-   read should appear. Read Audit after a refusal: it names who was refused what, and never
-   what was pasted. Use Revoke on the grant to end access.
+6. As administrator, open a in People and press Remove beside the role. From a's next request Demo is
+   refused, though a is still in the pot, and a's own Mine is as it was. **Add a role** gives it back.
+7. In Connected apps press **Connect an app**, use the client's ID and exact callback, select both
+   actions and only Demo. Start sign-in from your client as a and approve Demo. As b only
+   read should appear. Look in Activity, under Refused, after a refusal: it names who was refused
+   what, and never what was pasted. On the app's page, Revoke ends one person's access and
+   Remove this app ends everyone's.
 
-![Register on a phone](pasta-client.png)
+![Connecting an app on a phone](pasta-client.png)
 
 Protected JSON MCP is POST /mcp on the page origin. Discover it at
 /.well-known/oauth-protected-resource/mcp and /.well-known/oauth-authorization-server.
@@ -108,15 +113,24 @@ Use a host that supports MCP Apps and confirms writes, such as daemon.
 1. Pick one pot: `mine` (the approving person's private scratchpad), `all` (Everyone), or a
    managed pot's name, such as `demo`. Mine and Everyone are built in; **do not** create or
    edit them in Pots. Neither gives a connected app access by default.
-2. In **Administration → People**, assign **Viewer** to the login for reading, **Text author**
-   for reading and adding, or a custom role for adding alone. For yourself, use **My access**
-   for Mine or Everyone and press **Add Viewer** or **Add Text author**. For a managed pot,
-   make the person a member first. Old local pots and agent tokens cannot opt into Mine.
-3. In **Connected apps**, register the client's ID, exact callback, requested actions and
-   intended pot. Start the connection from the app. The person reviews and approves actions
-   on **one pot**. Even if more are registered, the selector only shows the approved pot.
-   Revoke the grant there to end the connection. Removing a role stops the affected actions
-   immediately; it does not revoke a previously approved grant.
+2. In **Administration → People**, give the person **Viewer** for reading, **Text author**
+   for reading and adding, or a custom role for adding alone. For yourself, open your own name and
+   press **Add a role**, also for Mine and Everyone. For a managed pot, **Give access** makes
+   the person a member too. For somebody else's first role on Mine or Everyone, use the command
+   line, as below: the page takes these two for pots with a member list and refuses. Once it is
+   given, their page can change or remove it. Its "Not a member" there means nothing for these two.
+   Old local pots and agent tokens cannot opt into Mine.
+3. In **Connected apps**, press **Connect an app** and enter the client's ID, exact callback,
+   requested actions and intended pot. Start the connection from the app. The person reviews and
+   approves actions on **one pot**. Even if more are chosen there, the selector only shows the
+   approved pot. **Revoke** on the app's page ends the connection for one person. Removing a role
+   stops the affected actions immediately; it does not revoke a previously approved grant.
+
+To give somebody Viewer on Everyone (`all`) or on their own Mine (`mine`):
+
+```powershell
+'{"op":"assign","subject":"a","name":"Viewer","resources":["all"]}' | pasta admin change -
+```
 
 The original `text_*` tools and these tools share the same pot boundary. For a local agent the
 only choice is `all`; for OAuth an omitted pot means the approved pot. An explicit `mine` never
@@ -137,7 +151,7 @@ if the client must not write. Copy, download and question previews depend on hos
 ## Optional CLI appendix
 
 Run as the local owner, with `pasta` or `bun src/main.ts` in a clone. Repeat the resource operation to edit
-members. Use remove in place of assign to withdraw a role.
+members. Use remove in place of assign to withdraw a role, and removeClient to remove a connected app.
 
 ```powershell
 bun src/main.ts admin inspect
@@ -150,4 +164,5 @@ bun src/main.ts admin inspect
 '{"op":"assign","subject":"other","name":"Scratchpad contributor","resources":["private"]}' | bun src/main.ts admin change -
 '{"op":"preview","name":"b","resources":["demo"]}' | bun src/main.ts admin change -
 '{"op":"client","name":"trial","redirect":"http://127.0.0.1:38243/callback","actions":["items.read","items.createText"],"resources":["demo"]}' | bun src/main.ts admin change -
+'{"op":"removeClient","name":"trial"}' | bun src/main.ts admin change -
 ```
