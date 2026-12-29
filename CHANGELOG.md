@@ -4,6 +4,8 @@ What changed for the people who use pasta, newest first.
 
 ## Unreleased
 
+## 0.11.0 - 2026-12-28
+
 ### Added
 
 - A connected app can be removed in Administration. It is signed out for everyone, and has to be connected again to come back. Before, it could only be revoked for one person at a time.
